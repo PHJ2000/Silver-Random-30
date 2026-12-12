@@ -1,55 +1,49 @@
-import Database from 'better-sqlite3'
+import { DatabaseSync } from 'node:sqlite'
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
-
-const __filename = fileURLToPath(import.meta.url)
-const __dirname = path.dirname(__filename)
-
-const dataDir = path.resolve(__dirname, '..', '..', 'data')
-if (!fs.existsSync(dataDir)) {
-  fs.mkdirSync(dataDir, { recursive: true })
+import { dataDir } from './config.js'
+fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 })
+const filename = path.join(dataDir, 'solandi.db')
+const prior = fs.existsSync(filename)
+export const db = new DatabaseSync(filename)
+if (!prior) fs.chmodSync(filename, 0o600)
+db.exec(`
+PRAGMA busy_timeout=5000;
+PRAGMA journal_mode=WAL;
+PRAGMA foreign_keys=ON;
+CREATE TABLE IF NOT EXISTS visitors(
+ id TEXT PRIMARY KEY,
+ gate TEXT NOT NULL,
+ created INTEGER NOT NULL,
+ seen INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions_v2(
+ id TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES visitors(id), version INTEGER NOT NULL DEFAULT 1,
+ draw TEXT NOT NULL, problem INTEGER NOT NULL, content TEXT NOT NULL, expected TEXT,
+ handle TEXT NOT NULL, name TEXT NOT NULL, sharing INTEGER NOT NULL, notifications INTEGER NOT NULL,
+ started INTEGER NOT NULL, ended INTEGER, duration INTEGER NOT NULL, deadline INTEGER, remaining INTEGER NOT NULL,
+ reveals TEXT NOT NULL DEFAULT '[]', notes TEXT NOT NULL DEFAULT '', bookmark INTEGER NOT NULL DEFAULT 0,
+ result TEXT CHECK(result IN ('partial','solved','failed')), verdict TEXT, points INTEGER NOT NULL DEFAULT 0,
+ notified INTEGER NOT NULL DEFAULT 0,
+ UNIQUE(owner,draw)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS single_active ON sessions_v2(owner) WHERE ended IS NULL;
+CREATE INDEX IF NOT EXISTS private_recent ON sessions_v2(owner,started DESC);
+CREATE INDEX IF NOT EXISTS weekly_board ON sessions_v2(sharing,ended);
+CREATE TABLE IF NOT EXISTS candidates(
+ owner TEXT PRIMARY KEY REFERENCES visitors(id), token TEXT NOT NULL, content TEXT NOT NULL,
+ expected TEXT, created INTEGER NOT NULL, total INTEGER NOT NULL, repeated INTEGER NOT NULL
+);
+`)
+// v1 records have no ownership proof. Never expose them by guessing a BOJ handle.
+export function atomic<T>(fn: () => T): T {
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    const out = fn()
+    db.exec('COMMIT')
+    return out
+  } catch (error) {
+    db.exec('ROLLBACK')
+    throw error
+  }
 }
-
-const dbPath = path.join(dataDir, 'solandi.db')
-
-export const db = new Database(dbPath)
-
-db.pragma('journal_mode = WAL')
-
-const createRunsTable = `
-CREATE TABLE IF NOT EXISTS runs (
-  id TEXT PRIMARY KEY,
-  handle TEXT NOT NULL,
-  problemId INTEGER NOT NULL,
-  tier TEXT,
-  startedAt INTEGER NOT NULL,
-  endedAt INTEGER,
-  durationSec INTEGER NOT NULL,
-  result TEXT CHECK(result IN ('solved','failed','partial')) DEFAULT 'failed',
-  timeRemainingSec INTEGER DEFAULT 0,
-  revealsUsed INTEGER DEFAULT 0,
-  notes TEXT,
-  webhookOverride TEXT
-)
-`
-
-const createWeeklyCacheTable = `
-CREATE TABLE IF NOT EXISTS weekly_cache (
-  weekStartDate TEXT NOT NULL,
-  handle TEXT NOT NULL,
-  solvedCount INTEGER NOT NULL,
-  points INTEGER NOT NULL,
-  avgSolveSec INTEGER,
-  PRIMARY KEY (weekStartDate, handle)
-)
-`
-
-db.exec(createRunsTable)
-
-const runColumns = db.prepare("PRAGMA table_info('runs')").all() as Array<{ name: string }>
-const hasWebhookOverrideColumn = runColumns.some((column) => column.name === 'webhookOverride')
-if (!hasWebhookOverrideColumn) {
-  db.exec("ALTER TABLE runs ADD COLUMN webhookOverride TEXT")
-}
-db.exec(createWeeklyCacheTable)

@@ -1,115 +1,212 @@
-import { useEffect, type ReactNode } from 'react'
-import { Link, NavLink, Route, Routes } from 'react-router-dom'
-import dayjs from 'dayjs'
-import utc from 'dayjs/plugin/utc'
-import timezone from 'dayjs/plugin/timezone'
-import { HomePage } from './pages/HomePage'
-import { LeaderboardPage } from './pages/LeaderboardPage'
-import { MiniTimerPage } from './pages/MiniTimerPage'
-import { useSettingsStore } from './store/settings'
-import { useServerConfigStore } from './store/serverConfig'
+import { useState, useEffect, type FormEvent } from 'react'
+import { NavLink, Route, Routes, useLocation, Navigate, Link } from 'react-router-dom'
+import {
+  ClockIcon,
+  BookOpenIcon,
+  TrophyIcon,
+  Cog6ToothIcon,
+  XMarkIcon,
+  ArrowPathIcon,
+} from '@heroicons/react/24/outline'
+import type { Session } from 'shared/types'
+import { api, session, message } from './utils/api'
+import { usePrefs } from './store/settings'
+import { useSettingsFileSync } from './hooks/useSettingsFileSync'
+import { usePractice } from './hooks/usePractice'
+import { useClock } from './hooks/useClock'
+import { display } from './utils/time'
+import HomePage from './pages/HomePage'
+import TimerPanel from './components/TimerPanel'
+import RunHistory from './components/RunHistory'
+import SettingsPanel from './components/SettingsPanel'
+import LeaderboardPage from './pages/LeaderboardPage'
 
-dayjs.extend(utc)
-dayjs.extend(timezone)
-dayjs.tz.setDefault('Asia/Seoul')
-
-type Theme = 'system' | 'light' | 'dark'
-
-function applyTheme(theme: Theme) {
-  const root = document.documentElement
-  const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches
-  const useDark = theme === 'dark' || (theme === 'system' && prefersDark)
-  root.classList.toggle('dark', useDark)
-}
-
-function Layout({ children }: { children: ReactNode }) {
-  const theme = useSettingsStore((state) => state.settings.theme)
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-    applyTheme(theme)
-    if (theme === 'system') {
-      const listener = (event: MediaQueryListEvent) => applyTheme(event.matches ? 'dark' : 'light')
-      const media = window.matchMedia('(prefers-color-scheme: dark)')
-      media.addEventListener('change', listener)
-      return () => media.removeEventListener('change', listener)
-    }
-  }, [theme])
-
+const nav = [
+  ['/', '연습', ClockIcon],
+  ['/history', '복습 노트', BookOpenIcon],
+  ['/leaderboard', '주간 순위', TrophyIcon],
+  ['/settings', '설정', Cog6ToothIcon],
+] as const
+function Brand() {
   return (
-    <div className="min-h-screen bg-slate-100 pb-16 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-      <header className="border-b border-slate-200 bg-white/70 backdrop-blur dark:border-slate-800 dark:bg-slate-900/60">
-        <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-6 lg:px-8">
-          <Link to="/" className="text-xl font-bold text-brand-600 dark:text-brand-300">
-            실랜디 30
-          </Link>
-          <nav className="flex gap-4 text-sm font-semibold text-slate-600 dark:text-slate-300">
-            <NavLink
-              to="/"
-              className={({ isActive }) =>
-                isActive
-                  ? 'text-brand-600 dark:text-brand-300'
-                  : 'hover:text-brand-600 dark:hover:text-brand-200'
-              }
-            >
-              홈
-            </NavLink>
-            <NavLink
-              to="/leaderboard"
-              className={({ isActive }) =>
-                isActive
-                  ? 'text-brand-600 dark:text-brand-300'
-                  : 'hover:text-brand-600 dark:hover:text-brand-200'
-              }
-            >
-              주간 랭킹
-            </NavLink>
-          </nav>
-        </div>
-      </header>
-      <main className="mx-auto mt-8 w-full max-w-6xl px-4 sm:px-6 lg:px-8">{children}</main>
-    </div>
+    <Link to="/" className="brand">
+      <img aria-hidden src="/favicon.svg" width="34" height="34" alt="" />
+      실랜디 <span>30</span>
+    </Link>
   )
 }
 
 export default function App() {
-  const fetchConfig = useServerConfigStore((state) => state.fetchConfig)
-  const config = useServerConfigStore((state) => state.config)
-  const setSettings = useSettingsStore((state) => state.setSettings)
-
+  const [config, setConfig] = useState<Session>()
+  const [error, setError] = useState('')
+  const [pending, setPending] = useState(false)
+  const {
+    settings: { theme },
+  } = usePrefs()
+  useSettingsFileSync()
   useEffect(() => {
-    fetchConfig().catch((error) => {
-      console.warn('Failed to load server config', error)
-    })
-  }, [fetchConfig])
-
+    document.documentElement.dataset.theme = theme
+  }, [theme])
   useEffect(() => {
-    if (!config) return
-    if (config.timezone) {
-      dayjs.tz.setDefault(config.timezone)
+    session()
+      .then(setConfig)
+      .catch((e) => setError(message(e)))
+  }, [])
+  async function login(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setPending(true)
+    setError('')
+    const form = new FormData(event.currentTarget)
+    try {
+      setConfig(
+        await api<Session>('session', { key: form.get('key'), restore: form.get('restore') || undefined }),
+      )
+    } catch (e) {
+      setError(message(e))
+    } finally {
+      setPending(false)
     }
-    setSettings({ apiKey: config.apiKey ?? undefined })
-  }, [config, setSettings])
-
+  }
+  if (config?.authorized) return <Workspace config={config} />
   return (
-    <Routes>
-      <Route
-        path="/"
-        element={
-          <Layout>
-            <HomePage />
-          </Layout>
-        }
-      />
-      <Route
-        path="/leaderboard"
-        element={
-          <Layout>
-            <LeaderboardPage />
-          </Layout>
-        }
-      />
-      <Route path="/mini" element={<MiniTimerPage />} />
-    </Routes>
+    <main className="gate">
+      <Brand />
+      <div className="card stack">
+        <h1>{config ? '스터디에 입장하기' : '연습장 연결'}</h1>
+        {error && (
+          <p role="alert" className="issue">
+            {error}
+          </p>
+        )}
+        {!config ? (
+          error ? (
+            <button onClick={() => location.reload()}>다시 연결</button>
+          ) : (
+            <p role="status">풀이를 불러오고 있습니다.</p>
+          )
+        ) : (
+          <form className="stack" onSubmit={login}>
+            <label>
+              스터디 키
+              <input name="key" type="password" required maxLength={512} autoComplete="current-password" />
+            </label>
+            <label>
+              개인 복구 코드 (선택)
+              <input name="restore" type="password" maxLength={43} minLength={43} autoComplete="off" />
+            </label>
+            <p>새로 참여하면 설정에서 복구 코드를 발급해 보관하세요. 기록은 브라우저 쿠키에 연결됩니다.</p>
+            <button className="primary" disabled={pending}>
+              입장하기
+            </button>
+          </form>
+        )}
+      </div>
+    </main>
+  )
+}
+
+function Workspace({ config }: { config: Session }) {
+  const app = usePractice(config)
+  const ms = useClock(app)
+  const { state, error, setError, offline, success, setSuccess, reload } = app
+  const { pathname } = useLocation()
+  const mini = pathname === '/mini'
+  const prefError = usePrefs((s) => s.error)
+  useEffect(() => {
+    window.scrollTo(0, 0)
+    setError('')
+  }, [pathname, setError])
+  const sync = () => {
+    setError('')
+    void reload(true)
+  }
+  const status = (
+    <div className="feedback">
+      {(error || prefError) && (
+        <div role="alert" className="issue">
+          <span>{error || prefError}</span>
+          {offline && <button onClick={sync}>동기화</button>}
+          {error && (
+            <button aria-label="안내 닫기" onClick={() => setError('')}>
+              <XMarkIcon />
+            </button>
+          )}
+        </div>
+      )}
+      {success && (
+        <div className="success" role="status">
+          <span>{success}</span>
+          <button className="plain" aria-label="알림 닫기" onClick={() => setSuccess('')}>
+            <XMarkIcon />
+          </button>
+        </div>
+      )}
+    </div>
+  )
+  if (!state)
+    return (
+      <main className="gate">
+        <Brand />
+        {status}
+        {error ? (
+          <button onClick={() => location.reload()}>페이지 새로고침</button>
+        ) : (
+          <p role="status">서버에서 연습장을 가져오고 있습니다.</p>
+        )}
+      </main>
+    )
+  if (mini)
+    return (
+      <main className="mini">
+        {status}
+        <TimerPanel app={app} ms={ms} mini />
+      </main>
+    )
+  return (
+    <>
+      <a className="skip" href="#content">
+        본문으로 건너뛰기
+      </a>
+      <header className={state.active ? 'has-clock' : ''}>
+        <div className="bar wrap">
+          <Brand />
+          <nav aria-label="주요 메뉴">
+            {nav.map(([to, name, Icon]) => (
+              <NavLink key={to} to={to} end>
+                <Icon />
+                {name}
+              </NavLink>
+            ))}
+          </nav>
+          <div className="presence">
+            {state.active ? (
+              <a
+                href={pathname === '/' ? '#timer' : '/'}
+                className="live"
+                aria-label={'타이머로 이동, 남은 시간 ' + display(ms)}
+              >
+                <span className="dot" />
+                {display(ms)}
+              </a>
+            ) : (
+              <span>{app.settings.name}</span>
+            )}
+            <button aria-label="서버와 동기화" title="서버와 동기화" disabled={app.busy} onClick={sync}>
+              <ArrowPathIcon />
+            </button>
+          </div>
+        </div>
+      </header>
+      {status}
+      <main id="content" className="wrap">
+        <Routes>
+          <Route path="/" element={<HomePage app={app} ms={ms} />} />
+          <Route path="/history" element={<RunHistory app={app} />} />
+          <Route path="/leaderboard" element={<LeaderboardPage app={app} />} />
+          <Route path="/settings" element={<SettingsPanel app={app} />} />
+          <Route path="*" element={<Navigate replace to="/" />} />
+        </Routes>
+      </main>
+    </>
   )
 }

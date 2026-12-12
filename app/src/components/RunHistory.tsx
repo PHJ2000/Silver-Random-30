@@ -1,72 +1,184 @@
-import type { Run } from 'shared/types'
-import dayjs from 'dayjs'
-
-interface RunHistoryProps {
-  runs: Run[]
-  loading: boolean
-  onRefresh: () => void
-}
-
-function formatDuration(seconds: number | undefined) {
-  if (typeof seconds !== 'number') return '-'
-  const minutes = Math.floor(seconds / 60)
-  const secs = seconds % 60
-  return `${minutes}m ${secs}s`
-}
-
-export function RunHistory({ runs, loading, onRefresh }: RunHistoryProps) {
+import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
+import {
+  ArrowDownTrayIcon,
+  BookmarkIcon,
+  ChevronDownIcon,
+  MagnifyingGlassIcon,
+} from '@heroicons/react/24/outline'
+import type { Practice, History } from '../hooks/usePractice'
+import { api } from '../utils/api'
+import { stamp } from '../utils/time'
+import { Review, labels, where } from './ProblemCard'
+const size = 12
+const scopes = [
+  ['all', '전체'],
+  ['marked', '복습 표시'],
+  ['review', '아직 못 푼 문제'],
+  ['solved', '해결'],
+  ['shared', '순위 공개'],
+]
+export default function RunHistory({ app }: { app: Practice }) {
+  const { revision, report, config } = app
+  const [query, setQuery] = useState('')
+  const [q, setQ] = useState('')
+  const [scope, setScope] = useState('all')
+  const [page, setPage] = useState(0)
+  const [open, setOpen] = useState('')
+  const [data, setData] = useState<History>()
+  const [retry, setRetry] = useState(0)
+  const [error, setError] = useState(false)
+  useEffect(() => {
+    let ok = true
+    setError(false)
+    const params = new URLSearchParams({ q, scope, limit: String(size), offset: String(page * size) })
+    api<History>('runs?' + params)
+      .then((result) => {
+        if (!ok) return
+        if (!result.runs.length && page > 0) {
+          setPage(0)
+          return
+        }
+        setData(result)
+      })
+      .catch((e) => {
+        if (ok) {
+          report(e)
+          setError(true)
+        }
+      })
+    return () => {
+      ok = false
+    }
+  }, [q, scope, page, report, revision, retry])
+  function go(nextPage: number) {
+    setOpen('')
+    setPage(nextPage)
+    setData(undefined)
+    window.scrollTo(0, 0)
+  }
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white/80 p-6 shadow-sm backdrop-blur dark:border-slate-800 dark:bg-slate-900/70">
-      <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold text-slate-900 dark:text-white">최근 기록</h2>
-        <button
-          type="button"
-          onClick={onRefresh}
-          className="text-xs font-semibold text-brand-600 underline-offset-2 hover:underline dark:text-brand-300"
+    <>
+      <div className="heading">
+        <div>
+          <span className="eyebrow">REVIEW</span>
+          <h1>복습 노트</h1>
+        </div>
+        <a href="/api/runs/export" className="button" download>
+          <ArrowDownTrayIcon />
+          전체 기록 JSON
+        </a>
+      </div>
+      <section className="card stack">
+        <div className="row apart wraprow">
+          <h2>완료한 풀이 {app.state!.stats.total}건</h2>
+          <p>{config.timezone} 기준 · 내 기록만 표시</p>
+        </div>
+        <form
+          className="search"
+          onSubmit={(e) => {
+            e.preventDefault()
+            setOpen('')
+            setQ(query.trim())
+            setPage(0)
+            setRetry((r) => r + 1)
+          }}
         >
-          {loading ? '불러오는 중...' : '새로고침'}
-        </button>
-      </div>
-      <div className="mt-4 overflow-x-auto">
-        <table className="min-w-full divide-y divide-slate-200 text-left text-sm dark:divide-slate-700">
-          <thead className="text-xs uppercase tracking-wide text-slate-500 dark:text-slate-400">
-            <tr>
-              <th className="px-3 py-2">시작</th>
-              <th className="px-3 py-2">문제</th>
-              <th className="px-3 py-2">결과</th>
-              <th className="px-3 py-2">남은 시간</th>
-              <th className="px-3 py-2">힌트</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-200 text-slate-600 dark:divide-slate-800 dark:text-slate-300">
-            {runs.map((run) => (
-              <tr key={run.id}>
-                <td className="px-3 py-2 text-xs">{dayjs(run.startedAt).format('MM/DD HH:mm')}</td>
-                <td className="px-3 py-2">
-                  <a
-                    href={`https://www.acmicpc.net/problem/${run.problemId}`}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-brand-600 hover:underline dark:text-brand-300"
-                  >
-                    #{run.problemId}
-                  </a>
-                </td>
-                <td className="px-3 py-2 capitalize">{run.result ?? '-'}</td>
-                <td className="px-3 py-2 text-xs">{formatDuration(run.timeRemainingSec)}</td>
-                <td className="px-3 py-2 text-xs">{run.revealsUsed ?? 0}</td>
-              </tr>
+          <select
+            aria-label="기록 구분"
+            value={scope}
+            onChange={(e) => {
+              setScope(e.target.value)
+              setOpen('')
+              setPage(0)
+            }}
+          >
+            {scopes.map(([s, t]) => (
+              <option value={s} key={s}>
+                {t}
+              </option>
             ))}
-            {runs.length === 0 && (
-              <tr>
-                <td colSpan={5} className="px-3 py-4 text-center text-xs text-slate-500 dark:text-slate-400">
-                  기록이 없습니다.
-                </td>
-              </tr>
+          </select>
+          <input
+            type="search"
+            aria-label="기록 검색"
+            placeholder="제목, 문제 번호, 메모"
+            maxLength={80}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+          <button>
+            <MagnifyingGlassIcon />
+            검색
+          </button>
+        </form>
+        {error ? (
+          <button onClick={() => setRetry((n) => n + 1)}>다시 불러오기</button>
+        ) : !data ? (
+          <p role="status">기록을 가져오는 중입니다.</p>
+        ) : !data.filtered ? (
+          <div className="empty">
+            <BookmarkIcon />
+            <h3>{data.stats.total ? '조건에 맞는 기록이 없어요.' : '첫 풀이를 기다리고 있어요.'}</h3>
+            <p>
+              {data.stats.total
+                ? '다른 검색어나 기록 구분을 선택해 주세요.'
+                : '연습을 마치면 여기에서 메모와 결과를 볼 수 있어요.'}
+            </p>
+            <Link to="/">연습하러 가기</Link>
+          </div>
+        ) : (
+          <>
+            <p>
+              {q && '“' + q + '” · '}
+              {data.filtered}건
+            </p>
+            <div className="records">
+              {data.runs.map((run) => (
+                <div className="record" key={run.id}>
+                  <button
+                    className="item"
+                    aria-expanded={open === run.id}
+                    onClick={() => setOpen(open === run.id ? '' : run.id)}
+                  >
+                    <span className="record-title">
+                      <small>
+                        {where(run.problem)} · {stamp(run.endedAt!, config.timezone)}
+                      </small>
+                      <strong>
+                        {run.bookmark && <BookmarkIcon />}
+                        {run.problem.titleKo}
+                      </strong>
+                      {run.notes && <small className="snippet">{run.notes}</small>}
+                    </span>
+                    <span className={'tag ' + run.result}>{labels[run.result!]}</span>
+                    <b>+{run.points}점</b>
+                    <ChevronDownIcon />
+                  </button>
+                  {open === run.id && (
+                    <div className="panel">
+                      <Review app={app} run={run} />
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+            {data.filtered > size && (
+              <div className="row apart">
+                <button onClick={() => go(page - 1)} disabled={!page}>
+                  이전
+                </button>
+                <span>
+                  {page + 1} / {Math.ceil(data.filtered / size)}
+                </span>
+                <button onClick={() => go(page + 1)} disabled={(page + 1) * size >= data.filtered}>
+                  다음
+                </button>
+              </div>
             )}
-          </tbody>
-        </table>
-      </div>
-    </div>
+          </>
+        )}
+      </section>
+    </>
   )
 }

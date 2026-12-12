@@ -1,26 +1,30 @@
-import { useEffect } from 'react'
-import { useSettingsStore } from '../store/settings'
-import { exportSettings } from '../store/settings'
+import { useEffect, useRef } from 'react'
+import { usePrefs, exportSettings } from '../store/settings'
 
-async function writeToHandle(handle: globalThis.FileSystemFileHandle, contents: string) {
-  try {
-    const writable = await handle.createWritable()
-    await writable.write(contents)
-    await writable.close()
-  } catch (error) {
-    console.warn('Failed to write settings file', error)
-  }
-}
-
+// Serialize writes. A newly chosen setting must be the final contents on disk.
 export function useSettingsFileSync() {
-  const { settings, fileHandle } = useSettingsStore((state) => ({
-    settings: state.settings,
-    fileHandle: state.fileHandle,
-  }))
-
+  const { settings, file, attach } = usePrefs()
+  const last = useRef(Promise.resolve())
   useEffect(() => {
-    if (!fileHandle) return
-    const json = exportSettings()
-    void writeToHandle(fileHandle, json)
-  }, [fileHandle, settings])
+    if (!file) return
+    const timer = setTimeout(() => {
+      last.current = last.current
+        .then(async () => {
+          if (usePrefs.getState().file !== file) return
+          const writable = await file.createWritable()
+          try {
+            await writable.write(exportSettings(settings))
+            await writable.close()
+          } catch (e) {
+            await writable.abort().catch(() => undefined)
+            throw e
+          }
+        })
+        .catch(() => {
+          if (usePrefs.getState().file === file)
+            attach(null, '파일 동기화가 중지됐습니다. 권한과 저장 공간을 확인하세요.')
+        })
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [settings, file, attach])
 }

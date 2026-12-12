@@ -1,0 +1,16 @@
+{
+  "name": "silver-random-30",
+  "version": "2.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=22.15"
+  },
+  "scripts": {
+    "setup": "npm ci --prefix server --ignore-scripts && npm ci --prefix app --ignore-scripts",
+    "build": "npm run build --prefix app && npm run build --prefix server",
+    "start": "npm start --prefix server",
+    "test": "npm run lint --prefix app && npm test --prefix app && npm test --prefix server",
+    "audit": "npm audit --prefix server && npm audit --prefix app",
+    "stage": "node scripts/stage.mjs"
+  }
+}

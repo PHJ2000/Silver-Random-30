@@ -1,203 +1,132 @@
+import { randomInt } from 'node:crypto'
+import { z } from 'zod'
 import type { Problem } from '../../../shared/types.js'
-
-const SOLVED_ENDPOINT = 'https://solved.ac/api/v3/search/problem'
-const PAGE_SIZE = 100
-
-interface SearchResponse {
-  count: number
-  items: SolvedAcProblem[]
-}
-
-interface SolvedAcProblem {
-  problemId: number
-  titleKo: string
-  titles?: Array<{ language: string; title: string }>
-  tags?: Array<{
-    key: string
-    displayNames?: Array<{ language: string; name: string }>
-  }>
-  level: number
-  isSolvable: boolean
-  isPartial: boolean
-  acceptedUserCount: number
-  averageTries: number
-}
-
-const tierNames = [
-  'Unrated',
-  'Bronze V',
-  'Bronze IV',
-  'Bronze III',
-  'Bronze II',
-  'Bronze I',
-  'Silver V',
-  'Silver IV',
-  'Silver III',
-  'Silver II',
-  'Silver I',
-  'Gold V',
-  'Gold IV',
-  'Gold III',
-  'Gold II',
-  'Gold I',
-  'Platinum V',
-  'Platinum IV',
-  'Platinum III',
-  'Platinum II',
-  'Platinum I',
-  'Diamond V',
-  'Diamond IV',
-  'Diamond III',
-  'Diamond II',
-  'Diamond I',
-  'Ruby V',
-  'Ruby IV',
-  'Ruby III',
-  'Ruby II',
-  'Ruby I',
-]
-
-function tierFromLevel(level: number | null | undefined): string | undefined {
-  if (typeof level !== 'number' || level <= 0 || level >= tierNames.length) {
-    return undefined
+import { ProblemError } from '../errors.js'
+export const handle = z
+  .string()
+  .trim()
+  .regex(/^[a-zA-Z0-9_]{0,30}$/)
+const tag = z
+  .string()
+  .trim()
+  .regex(/^[A-Za-z0-9_]{1,50}$/)
+export const filters = z.object({
+  handle: handle.default(''),
+  language: z.enum(['ko', 'any']).default('ko'),
+  excludeSolved: z.boolean().default(true),
+  excludeTried: z.boolean().default(true),
+  includeTags: z.array(tag).max(6).default([]),
+  excludeTags: z.array(tag).max(6).default([]),
+})
+type Filters = z.infer<typeof filters>
+export function buildSolvedAcQuery(data: Filters) {
+  const tokens = ['*s']
+  if (data.handle) {
+    if (data.excludeSolved) tokens.push('-@' + data.handle)
+    if (data.excludeTried) tokens.push('-t@' + data.handle)
   }
-  return tierNames[level]
-}
-
-function pickTitle(titles: SolvedAcProblem['titles']): string | undefined {
-  if (!Array.isArray(titles)) {
-    return undefined
-  }
-  return titles.find((title) => title.language === 'en')?.title ?? titles[0]?.title
-}
-
-function pickTags(tags: SolvedAcProblem['tags']): string[] {
-  if (!Array.isArray(tags)) {
-    return []
-  }
-  return tags.map((tag) => {
-    const display = tag.displayNames?.find((entry) => entry.language === 'ko')
-      ?? tag.displayNames?.find((entry) => entry.language === 'en')
-    return display?.name ?? tag.key
-  })
-}
-
-async function fetchSearch(query: string, page: number, size: number, signal?: AbortSignal): Promise<SearchResponse> {
-  const params = new URLSearchParams({ query, page: String(page), size: String(size) })
-  const response = await fetch(`${SOLVED_ENDPOINT}?${params.toString()}`, {
-    headers: { Accept: 'application/json' },
-    signal,
-  })
-
-  if (!response.ok) {
-    const body = await response.text()
-    throw new Error(`solved.ac 요청 실패: ${response.status} ${response.statusText} - ${body}`)
-  }
-
-  const data = (await response.json()) as SearchResponse
-  return data
-}
-
-export interface SampleProblemOptions {
-  query: string
-  avoidProblemIds?: number[]
-  signal?: AbortSignal
-}
-
-export interface SampleProblemResult {
-  problem: Problem & {
-    titleEn?: string
-    acceptedUserCount?: number
-    averageTries?: number
-    isSolvable?: boolean
-    isPartial?: boolean
-  }
-  index: number
-  totalCount: number
-  page: number
-}
-
-export async function sampleRandomProblem({
-  query,
-  avoidProblemIds = [],
-  signal,
-}: SampleProblemOptions): Promise<SampleProblemResult> {
-  const countResponse = await fetchSearch(query, 1, 1, signal)
-  const total = countResponse.count
-  if (!total || total <= 0) {
-    throw new Error('조건에 맞는 문제가 없습니다.')
-  }
-
-  const maxAttempts = 10
-  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-    const pick = 1 + Math.floor(Math.random() * total)
-    const page = Math.ceil(pick / PAGE_SIZE)
-    const pageItems =
-      page === 1 && countResponse.items.length === 1
-        ? countResponse.items
-        : (await fetchSearch(query, page, PAGE_SIZE, signal)).items
-
-    if (!Array.isArray(pageItems) || pageItems.length === 0) {
-      continue
-    }
-    const index = (pick - 1) % PAGE_SIZE
-    const candidate = pageItems[index]
-    if (!candidate) {
-      continue
-    }
-    if (avoidProblemIds.includes(candidate.problemId) && attempt < maxAttempts - 1) {
-      continue
-    }
-
-    const problem: SampleProblemResult['problem'] = {
-      problemId: candidate.problemId,
-      titleKo: candidate.titleKo,
-      titleEn: pickTitle(candidate.titles),
-      tier: tierFromLevel(candidate.level),
-      tags: pickTags(candidate.tags),
-      solvedCount: candidate.acceptedUserCount,
-      bojUrl: `https://www.acmicpc.net/problem/${candidate.problemId}`,
-      acceptedUserCount: candidate.acceptedUserCount,
-      averageTries: candidate.averageTries,
-      isSolvable: candidate.isSolvable,
-      isPartial: candidate.isPartial,
-    }
-
-    return { problem, index, totalCount: total, page }
-  }
-
-  throw new Error('조건에 맞는 문제를 찾지 못했습니다.')
-}
-
-export interface BuildQueryOptions {
-  query?: string
-  handle?: string
-  excludeSolved?: boolean
-  excludeTried?: boolean
-  language?: string
-  includeTags?: string[]
-  excludeTags?: string[]
-}
-
-export function buildSolvedAcQuery(options: BuildQueryOptions): string {
-  const tokens = options.query?.trim() ? [options.query.trim()] : ['*s']
-  const handle = options.handle?.trim()
-  if (handle) {
-    if (options.excludeSolved) {
-      tokens.push(`-@${handle}`)
-    }
-    if (options.excludeTried) {
-      tokens.push(`-t@${handle}`)
-    }
-  }
-  if (options.language === 'ko') {
-    tokens.push('%ko')
-  }
-  if (options.includeTags?.length) {
-    options.includeTags.forEach((tag) => tokens.push(`#${tag}`))
-  }
-  if (options.excludeTags?.length) {
-    options.excludeTags.forEach((tag) => tokens.push(`-#${tag}`))
-  }
+  if (data.language === 'ko') tokens.push('%ko')
+  tokens.push(...data.includeTags.map((t) => '#' + t), ...data.excludeTags.map((t) => '-#' + t))
   return tokens.join(' ')
+}
+const search = z.object({
+  count: z.number().int().min(0).max(10000000),
+  items: z
+    .array(
+      z.object({
+        problemId: z.number().int().positive(),
+        titleKo: z.string().min(1).max(300),
+        level: z.number().int(),
+        tags: z
+          .array(
+            z.object({
+              key: z.string(),
+              displayNames: z.array(z.object({ language: z.string(), name: z.string() })).optional(),
+            }),
+          )
+          .default([]),
+        acceptedUserCount: z.number().optional(),
+        isSolvable: z.boolean().optional(),
+      }),
+    )
+    .max(200),
+})
+export async function pageFor(query: string, page: number) {
+  const qs = new URLSearchParams({ query, page: String(page) })
+  for (let attempt = 0; attempt < 3; attempt++) {
+    let status = 0
+    try {
+      const response = await fetch('https://solved.ac/api/v3/search/problem?' + qs, {
+        headers: { Accept: 'application/json' },
+        redirect: 'error',
+        signal: AbortSignal.timeout(4500),
+      })
+      status = response.status
+      if (response.ok) {
+        const data = search.safeParse(await response.json())
+        if (data.success) return data.data
+        break
+      }
+      await response.body?.cancel()
+    } catch {
+      /* Do not forward response bodies, handles or request URLs to logs. */
+    }
+    if (status >= 400 && status < 500 && status !== 429) break
+    if (attempt < 2) await new Promise((r) => setTimeout(r, 350 * 2 ** attempt))
+  }
+  throw new ProblemError(
+    'solved.ac에 연결할 수 없습니다. 잠시 후 다시 시도하거나 연습장 또는 백준 번호를 선택하세요.',
+    503,
+  )
+}
+
+export function boj(id: number) {
+  return 'https://www.acmicpc.net/problem/' + id
+}
+export async function sampleRandomProblem(
+  input: Filters,
+  avoid: number[],
+  pick = randomInt as (max: number) => number,
+) {
+  const query = buildSolvedAcQuery(input)
+  const first = await pageFor(query, 1)
+  const width = first.items.length
+  if (!first.count || !width) throw new ProblemError('후보가 없습니다. 필터를 조정하세요.', 404)
+  const loaded = new Map([[1, first]])
+  const skipped = new Set(avoid)
+  // The server decides page size. Draw an index over the result, not over a single page.
+  const indexes = new Set<number>()
+  for (let attempts = 0; attempts < 32 && indexes.size < first.count; attempts++) {
+    const index = pick(first.count)
+    if (indexes.has(index)) continue
+    indexes.add(index)
+    const page = Math.floor(index / width) + 1
+    if (!loaded.has(page)) {
+      if (loaded.size >= 4) break
+      loaded.set(page, await pageFor(query, page))
+    }
+    const item = loaded.get(page)!.items[index % width]
+    if (
+      !item ||
+      item.isSolvable === false ||
+      item.level < 6 ||
+      item.level > 10 ||
+      skipped.has(item.problemId)
+    )
+      continue
+    const problem: Problem = {
+      source: 'solved.ac',
+      problemId: item.problemId,
+      titleKo: item.titleKo,
+      tier: 'Silver ' + ['V', 'IV', 'III', 'II', 'I'][item.level - 6],
+      tags: item.tags.map((t) => t.displayNames?.find((n) => n.language === 'ko')?.name || t.key),
+      solvedCount: item.acceptedUserCount,
+      bojUrl: boj(item.problemId),
+    }
+    return { problem, totalCount: first.count }
+  }
+  throw new ProblemError(
+    '최근 문제를 제외한 후보를 찾지 못했습니다. 설정에서 최근 목록을 비우거나 필터를 조정하세요.',
+    404,
+  )
 }

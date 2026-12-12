@@ -1,0 +1,21 @@
+services:
+  practice:
+    build: .
+    init: true
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Asia/Seoul}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:8080}
+      API_KEY: ${API_KEY:-}
+      DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:-}
+      WEEKLY_REPORT: ${WEEKLY_REPORT:-false}
+    ports:
+      - "127.0.0.1:${LOCAL_PORT:-8080}:8080"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - practice-data:/srv/data
+volumes:
+  practice-data:

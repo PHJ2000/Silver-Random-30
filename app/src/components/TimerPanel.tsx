@@ -1,120 +1,233 @@
 import { useEffect } from 'react'
+import { Link } from 'react-router-dom'
+import {
+  ArrowTopRightOnSquareIcon,
+  ArrowUturnLeftIcon,
+  PlayIcon,
+  PauseIcon,
+  PlusIcon,
+  ClockIcon,
+} from '@heroicons/react/24/solid'
+import type { Practice } from '../hooks/usePractice'
+import { usePrefs } from '../store/settings'
+import { display } from '../utils/time'
+import { wakeAudio } from '../utils/alarm'
 
-interface TimerPanelProps {
-  seconds: number
-  isRunning: boolean
-  hasFinished: boolean
-  onStart: () => void
-  onPause: () => void
-  onReset: () => void
-  onExtend: () => void
-  onOpenPopup: () => void
-  extendMinutes: number
-}
-
-function formatSeconds(total: number) {
-  const minutes = Math.floor(total / 60)
-  const seconds = Math.max(0, total % 60)
-  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
-}
-
-export function TimerPanel({
-  seconds,
-  isRunning,
-  hasFinished,
-  onStart,
-  onPause,
-  onReset,
-  onExtend,
-  onOpenPopup,
-  extendMinutes,
-}: TimerPanelProps) {
+export default function TimerPanel({
+  app,
+  ms,
+  mini = false,
+}: {
+  app: Practice
+  ms: number
+  mini?: boolean
+}) {
+  const { busy, act, start, state, settings, config } = app
+  const run = state?.active,
+    draw = state?.draw
+  const { defaultDurationMin: duration, extendStepMin: extra } = settings
+  const update = usePrefs((s) => s.update)
+  const paused = run?.deadline === null,
+    ended = !!run && ms === 0
+  const progress = ms / (run ? run.durationSec * 1000 : duration * 60000)
+  const label = ended
+    ? '시간 종료'
+    : paused
+      ? '일시 정지'
+      : run
+        ? '집중 중'
+        : draw
+          ? '시작 전'
+          : '연습 시간'
+  const share = config.weeklyReport
+    ? '주간 상위 10명의 별명과 성적은 Discord에도 올라갑니다.'
+    : '주간 순위에 별명과 성적이 표시됩니다.'
+  const edit = (type: 'pause' | 'resume' | 'extend' | 'reset') => {
+    if (!run || busy) return
+    if (
+      type === 'reset' &&
+      !confirm('현재 시간을 처음으로 돌리고 일시 정지할까요? 메모와 열어 본 힌트는 남습니다.')
+    )
+      return
+    if (type === 'resume' && settings.sound) wakeAudio()
+    if (type === 'extend') void act(run, { type, minutes: extra })
+    else void act(run, { type })
+  }
   useEffect(() => {
-    const handler = (event: KeyboardEvent) => {
-      if (event.target && event.target instanceof HTMLElement && ['INPUT', 'TEXTAREA'].includes(event.target.tagName)) {
+    if (!run) return
+    const onKey = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.repeat ||
+        event.altKey ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.isComposing
+      )
         return
-      }
-      if (event.code === 'Space') {
+      if (
+        event.target instanceof HTMLElement &&
+        event.target.closest('button, input, textarea, a, select, summary, [contenteditable]')
+      )
+        return
+      if (event.code === 'Space' && !ended) {
         event.preventDefault()
-        if (isRunning) {
-          onPause()
-        } else {
-          onStart()
-        }
-      }
-      if (event.key.toLowerCase() === 'r') {
-        event.preventDefault()
-        onReset()
-      }
-      if (event.key.toLowerCase() === 'e') {
-        event.preventDefault()
-        onExtend()
-      }
+        edit(paused ? 'resume' : 'pause')
+      } else if (event.code === 'KeyR') edit('reset')
+      else if (event.code === 'KeyE') edit('extend')
     }
-    window.addEventListener('keydown', handler)
-    return () => window.removeEventListener('keydown', handler)
-  }, [isRunning, onPause, onStart, onReset, onExtend])
-
-  const statusLabel = isRunning ? '진행 중' : hasFinished ? '완료됨' : '대기 중'
-
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white/80 p-6 shadow-sm backdrop-blur dark:border-slate-800 dark:bg-slate-900/70">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold text-slate-900 dark:text-white">30분 타이머</h2>
-        <button
-          type="button"
-          onClick={onOpenPopup}
-          className="text-xs font-medium text-brand-600 underline-offset-2 hover:underline dark:text-brand-300"
-        >
-          미니 창 열기
-        </button>
+    <section id="timer" className={'card timer' + (ended ? ' expired' : '')} aria-label="풀이 시간">
+      <div className="row apart">
+        {mini ? (
+          <h1>{run?.problem.titleKo || '실랜디 30'}</h1>
+        ) : (
+          <h2>
+            <ClockIcon /> 타이머
+          </h2>
+        )}
+        {mini ? (
+          <Link to="/" className="small">
+            연습장
+          </Link>
+        ) : (
+          <button
+            className="plain small"
+            onClick={() => {
+              window.open('/mini', 'solandi-timer', 'popup,width=390,height=590')
+            }}
+          >
+            미니 창 <ArrowTopRightOnSquareIcon />
+          </button>
+        )}
       </div>
-      <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">Space: 시작/일시정지 · R: 리셋 · E: +{extendMinutes}분</p>
-      <div className="mt-6 flex flex-col items-center gap-4">
-        <div
-          className={`flex h-32 w-full flex-col items-center justify-center rounded-2xl border text-4xl font-bold transition ${
-            hasFinished
-              ? 'border-rose-300 bg-rose-50 text-rose-600 dark:border-rose-500/60 dark:bg-rose-500/10 dark:text-rose-200'
-              : 'border-slate-200 bg-white text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white'
-          }`}
-        >
-          <span>{formatSeconds(seconds)}</span>
-          <span className="mt-2 text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-            {statusLabel}
+      <div className="dial">
+        <svg aria-hidden="true" viewBox="0 0 240 240" fill="none">
+          <circle cx="120" cy="120" r="111" strokeWidth="8" className="ring-bg" />
+          <circle
+            cx="120"
+            cy="120"
+            r="111"
+            strokeWidth="8"
+            strokeLinecap="round"
+            className="ring"
+            strokeDasharray="100"
+            pathLength="100"
+            strokeDashoffset={100 * (1 - progress)}
+            transform="rotate(-90 120 120)"
+          />
+          {Array.from({ length: 60 }, (_, i) => (
+            <path
+              key={i}
+              d={i % 5 === 0 ? 'M120 20v7' : 'M120 20v3'}
+              strokeWidth="1.4"
+              transform={'rotate(' + i * 6 + ' 120 120)'}
+              className="tick"
+            />
+          ))}
+        </svg>
+        <div>
+          <span className="eyebrow" role="status">
+            {label}
           </span>
-        </div>
-        <div className="flex w-full flex-wrap justify-center gap-3">
-          <button
-            type="button"
-            onClick={onStart}
-            className="rounded-lg bg-brand-500 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-300"
-          >
-            {isRunning ? '진행 중' : hasFinished ? '다시 시작' : '시작/재개'}
-          </button>
-          <button
-            type="button"
-            onClick={onPause}
-            disabled={!isRunning}
-            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-300 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-          >
-            일시정지
-          </button>
-          <button
-            type="button"
-            onClick={onReset}
-            className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700 transition hover:bg-slate-100 focus:outline-none focus:ring-2 focus:ring-brand-300 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-          >
-            리셋
-          </button>
-          <button
-            type="button"
-            onClick={onExtend}
-            className="rounded-lg bg-emerald-500 px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-600 focus:outline-none focus:ring-2 focus:ring-emerald-300"
-          >
-            +{extendMinutes}분 연장
-          </button>
+          <strong role="timer" aria-label="남은 시간">
+            {display(ms)}
+          </strong>
+          <small>{run ? Math.round(run.durationSec / 60) + '분 세션' : '분 / 초'}</small>
         </div>
       </div>
-    </div>
+      {run ? (
+        <div className="stack tight">
+          <div className="row even">
+            <button
+              className="primary"
+              onClick={() => edit(paused ? 'resume' : 'pause')}
+              disabled={ended || busy}
+            >
+              {paused ? <PlayIcon /> : <PauseIcon />}
+              {paused ? '이어서 풀기' : '일시 정지'}
+            </button>
+            <button disabled={busy || run.durationSec + extra * 60 > 14400} onClick={() => edit('extend')}>
+              <PlusIcon />
+              {extra}분
+            </button>
+            <button
+              disabled={busy}
+              title="시간 초기화"
+              aria-label="시간 초기화"
+              onClick={() => edit('reset')}
+            >
+              <ArrowUturnLeftIcon />
+            </button>
+          </div>
+          {ended ? (
+            <p role="status">
+              시간이 끝났습니다. 결과를 남기거나 시간을 연장하세요. 주간 순위에는 반영되지 않습니다.
+            </p>
+          ) : run.sharing ? (
+            <p>30분 도전 중입니다. 시간을 조정하거나 멈추면 개인 연습으로 전환됩니다.</p>
+          ) : (
+            <p>개인 연습으로 기록됩니다.</p>
+          )}
+          {(run.sharing || run.notifications) && (
+            <button className="plain small" disabled={busy} onClick={() => act(run, { type: 'unshare' })}>
+              순위 공개와 Discord 전송 중단
+            </button>
+          )}
+          {!mini && (
+            <div className="shortcuts">
+              <kbd>Space</kbd> 정지·재개 <kbd>E</kbd> 연장 <kbd>R</kbd> 초기화
+            </div>
+          )}
+        </div>
+      ) : mini ? (
+        <p>연습장에서 문제를 고르고 시작하세요.</p>
+      ) : (
+        <div className="stack tight">
+          <div className="row even durations">
+            {[15, 30, 45, 60].map((n) => (
+              <button
+                aria-pressed={duration === n}
+                disabled={busy}
+                key={n}
+                onClick={() => update({ defaultDurationMin: n })}
+              >
+                {n}분
+              </button>
+            ))}
+          </div>
+          {duration === 30 ? (
+            <label className="toggle">
+              <input
+                type="checkbox"
+                checked={settings.sharing}
+                onChange={(e) => update({ sharing: e.target.checked })}
+              />
+              주간 순위 참여 <span className="small">{settings.name}</span>
+            </label>
+          ) : (
+            <p className="small">30분을 선택하면 주간 순위에 참여할 수 있어요.</p>
+          )}
+          {duration === 30 && settings.sharing && <p className="small">{share}</p>}
+          {config.hasDiscordWebhook && settings.discord && (
+            <p>시작·남은 시간·결과를 Discord로 전송합니다.</p>
+          )}
+          {draw ? (
+            <button className="primary large" onClick={start} disabled={busy}>
+              <PlayIcon />
+              {duration}분 시작
+            </button>
+          ) : (
+            <p className="tip">문제를 고른 뒤 시작해 주세요.</p>
+          )}
+          <Link to="/settings" className="small center">
+            시간과 알림 설정
+          </Link>
+        </div>
+      )}
+    </section>
   )
 }

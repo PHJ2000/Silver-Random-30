@@ -1,130 +1,47 @@
 import { create } from 'zustand'
-import { persist, createJSONStorage } from 'zustand/middleware'
+import { normalize, type Settings } from '../utils/preferences'
 
-type LanguageOption = 'any' | 'ko'
-type ThemeOption = 'system' | 'light' | 'dark'
-
-export interface HideMetaSettings {
-  tags: boolean
-  algorithms: boolean
-  tier: boolean
+const key = 'solandi:settings'
+type Snapshot = { settings: Settings; file: FileSystemFileHandle | null; error: string }
+type Store = Snapshot & {
+  update: (patch: Partial<Settings>) => void
+  attach: (file: FileSystemFileHandle | null, error?: string) => void
 }
-
-export interface SoundSettings {
-  enabled: boolean
-  volume: number
+function load(): Snapshot {
+  try {
+    const raw = JSON.parse(localStorage.getItem(key) || '{}')
+    const legacy = raw?.version !== 2
+    const settings = normalize(raw?.state?.settings, legacy)
+    // Remove secrets and obsolete fields from the old store on first use.
+    if (legacy) persist(settings)
+    return { settings, file: null, error: '' }
+  } catch {
+    return { settings: normalize({}), file: null, error: '이 기기에서 이전 설정을 불러올 수 없습니다.' }
+  }
 }
-
-export interface AppSettings {
-  bojHandle: string
-  excludeSolved: boolean
-  excludeTried: boolean
-  language: LanguageOption
-  defaultDurationMin: number
-  extendStepMin: number
-  hideMeta: HideMetaSettings
-  queryBoostTags: string[]
-  theme: ThemeOption
-  sound: SoundSettings
-  historyLimit: number
-  recentProblemIds: number[]
-  webhookOverride?: string
-  autoStartOnOpen: boolean
-  apiKey?: string
+function persist(settings: Settings) {
+  localStorage.setItem(key, JSON.stringify({ version: 2, state: { settings } }))
 }
-
-interface SettingsState {
-  settings: AppSettings
-  fileHandle: globalThis.FileSystemFileHandle | null
-  setSettings: (settings: Partial<AppSettings>) => void
-  setAllSettings: (settings: AppSettings) => void
-  addRecentProblem: (problemId: number) => void
-  resetRecentProblems: () => void
-  setFileHandle: (handle: globalThis.FileSystemFileHandle | null) => void
-}
-
-export const DEFAULT_SETTINGS: AppSettings = {
-  bojHandle: '',
-  excludeSolved: true,
-  excludeTried: true,
-  language: 'any',
-  defaultDurationMin: 30,
-  extendStepMin: 5,
-  hideMeta: {
-    tags: true,
-    algorithms: true,
-    tier: false,
+export const usePrefs = create<Store>((set, get) => ({
+  ...load(),
+  update: (patch) => {
+    const settings = normalize({ ...get().settings, ...patch })
+    try {
+      persist(settings)
+      set({ settings, error: '' })
+    } catch {
+      set({ settings, error: '설정을 이 창에만 적용했습니다. 브라우저의 저장 공간을 확인하세요.' })
+    }
   },
-  queryBoostTags: [],
-  theme: 'system',
-  sound: {
-    enabled: true,
-    volume: 0.7,
-  },
-  historyLimit: 100,
-  recentProblemIds: [],
-  webhookOverride: undefined,
-  autoStartOnOpen: true,
-  apiKey: undefined,
+  attach: (file, error = '') => set({ file, error }),
+}))
+export function exportSettings(settings: Settings) {
+  return JSON.stringify(normalize(settings, true), null, 2)
 }
-
-function clampVolume(volume: number) {
-  return Math.min(1, Math.max(0, volume))
+export function remember(id: number) {
+  const { settings, update } = usePrefs.getState()
+  update({ recentProblemIds: [id, ...settings.recentProblemIds] })
 }
-
-export const useSettingsStore = create<SettingsState>()(
-  persist(
-    (set, get) => ({
-      settings: DEFAULT_SETTINGS,
-      fileHandle: null,
-      setSettings: (partial) => {
-        const next = { ...get().settings, ...partial }
-        if ('sound' in partial && partial.sound) {
-          next.sound = {
-            enabled: partial.sound.enabled ?? next.sound.enabled,
-            volume: clampVolume(partial.sound.volume ?? next.sound.volume),
-          }
-        }
-        if ('queryBoostTags' in partial && partial.queryBoostTags) {
-          next.queryBoostTags = Array.from(new Set(partial.queryBoostTags.map((tag) => tag.trim()).filter(Boolean)))
-        }
-        set({ settings: next })
-      },
-      setAllSettings: (settings) => {
-        set({ settings: { ...DEFAULT_SETTINGS, ...settings } })
-      },
-      addRecentProblem: (problemId) => {
-        const current = get().settings.recentProblemIds
-        const filtered = [problemId, ...current.filter((id) => id !== problemId)].slice(0, get().settings.historyLimit)
-        set({ settings: { ...get().settings, recentProblemIds: filtered } })
-      },
-      resetRecentProblems: () => {
-        set({ settings: { ...get().settings, recentProblemIds: [] } })
-      },
-      setFileHandle: (handle) => {
-        set({ fileHandle: handle })
-      },
-    }),
-    {
-      name: 'solandi:settings',
-      storage: createJSONStorage(() => localStorage),
-      version: 1,
-      partialize: (state) => ({ settings: state.settings }),
-      merge: (persisted: unknown, current: SettingsState) => {
-        const data = persisted as { settings?: Partial<AppSettings> }
-        const mergedSettings = { ...DEFAULT_SETTINGS, ...data?.settings }
-        return { ...current, settings: mergedSettings }
-      },
-    },
-  ),
-)
-
-export function exportSettings(): string {
-  const state = useSettingsStore.getState().settings
-  return JSON.stringify(state, null, 2)
-}
-
-export async function importSettings(json: string) {
-  const parsed = JSON.parse(json)
-  useSettingsStore.getState().setAllSettings({ ...DEFAULT_SETTINGS, ...parsed })
-}
+window.addEventListener('storage', (event) => {
+  if (event.key === key) usePrefs.setState({ settings: load().settings })
+})

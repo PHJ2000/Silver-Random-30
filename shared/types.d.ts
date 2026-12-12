@@ -1,0 +1,62 @@
+export type RunResult = 'solved' | 'failed' | 'partial'
+export type Source = 'workbook' | 'manual' | 'solved.ac'
+export type Verdict = 'checked' | 'manual' | 'solved.ac'
+export type Reveal = 'tier' | 'tags' | 'hint'
+export interface Problem {
+  problemId: number
+  source: Source
+  titleKo: string
+  tier?: string
+  tags: string[]
+  solvedCount?: number
+  bojUrl?: string
+  exercise?: {
+    statement: string
+    constraints: string
+    sampleInput: string
+    sampleOutput: string
+    hint: string
+    input: string
+  }
+}
+export interface Run {
+  id: string
+  version: number
+  problem: Problem
+  handle: string
+  name: string
+  notifications: boolean
+  sharing: boolean
+  startedAt: number
+  endedAt: number | null
+  durationSec: number
+  deadline: number | null
+  remaining: number
+  reveals: Reveal[]
+  notes: string
+  result: RunResult | null
+  verdict: Verdict | null
+  points: number
+  bookmark: boolean
+  explanation?: string
+  answer?: string
+}
+export type Session = {
+  authorized: boolean
+  requiresKey: boolean
+  weeklyReport: boolean
+  hasDiscordWebhook: boolean
+  serverTime: number
+  timezone: string
+}
+export interface Ranking {
+  weekStart: string
+  mine: boolean
+  entries: { name: string; count: number; points: number; average: number; mine: boolean; manual: number }[]
+}
+export interface Draw {
+  problem: Problem
+  token: string
+  totalCount: number
+  repeated: boolean
+}

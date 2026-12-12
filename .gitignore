@@ -17,3 +17,12 @@ data/
 *.tsbuildinfo
 app/vite.config.js
 app/vite.config.d.ts
+
+*.db
+*.db-wal
+*.db-shm
+backups/
+silver-practice*.json
+silver-settings*.json
+release/
+release-*/

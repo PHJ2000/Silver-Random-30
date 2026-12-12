@@ -1,317 +1,176 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
-import dayjs from 'dayjs'
-import { ProblemCard } from '../components/ProblemCard'
-import { SettingsPanel } from '../components/SettingsPanel'
-import { TimerPanel } from '../components/TimerPanel'
-import { RunHistory } from '../components/RunHistory'
-import { useSettingsStore } from '../store/settings'
-import { useRunStore } from '../store/run'
-import { useCountdown } from '../hooks/useCountdown'
-import { useTimerDocumentTitle } from '../hooks/useTimerTitle'
-import { useBeforeUnloadWarning } from '../hooks/useBeforeUnloadWarning'
-import { useRunEvents } from '../hooks/useRunEvents'
-import { useAutoReveal } from '../hooks/useAutoReveal'
-import { ensureNotificationPermission, notifyTimerFinished } from '../utils/notifications'
-import { playAlarm } from '../utils/alarm'
-import { createRun, fetchRandomProblem, fetchRuns, syncRunFromSolvedAc } from '../utils/api'
-import type { Run } from 'shared/types'
-
-const numberFormat = new Intl.NumberFormat('ko-KR')
-
-export function HomePage() {
-  const {
-    settings,
-    addRecentProblem,
-  } = useSettingsStore((state) => ({
-    settings: state.settings,
-    addRecentProblem: state.addRecentProblem,
-  }))
-  const runStore = useRunStore()
-  const {
-    problem,
-    runId,
-    revealsUsed,
-    setProblem,
-    setRunId,
-    setStartedAt,
-    setSpoilerVisibility,
-    durationSec,
-    setResult,
-    notes,
-    setNotes,
-    setDurationSec,
-  } = useRunStore((state) => ({
-    problem: state.problem,
-    runId: state.runId,
-    revealsUsed: state.revealsUsed,
-    setProblem: state.setProblem,
-    setRunId: state.setRunId,
-    setStartedAt: state.setStartedAt,
-    setSpoilerVisibility: state.setSpoilerVisibility,
-    durationSec: state.durationSec,
-    setResult: state.setResult,
-    notes: state.notes,
-    setNotes: state.setNotes,
-    setDurationSec: state.setDurationSec,
-  }))
-
-  const [statusMessages, setStatusMessages] = useState<string[]>([])
-  const [syncStatus, setSyncStatus] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [querySummary, setQuerySummary] = useState<string | undefined>(undefined)
-  const [history, setHistory] = useState<Run[]>([])
-  const [historyLoading, setHistoryLoading] = useState(false)
-  const [lastNotificationAt, setLastNotificationAt] = useState<number | null>(null)
-
-  const trimmedHandle = settings.bojHandle.trim()
-
-  const timer = useCountdown()
-  const hasFinished = !timer.isRunning && timer.seconds <= 0
-
-  useTimerDocumentTitle()
-  useBeforeUnloadWarning()
-  useRunEvents()
-  useAutoReveal()
-
-  const fetchHistory = useCallback(() => {
-    setHistoryLoading(true)
-    fetchRuns(trimmedHandle, settings.historyLimit)
-      .then(setHistory)
-      .catch((err) => {
-        console.warn(err)
-      })
-      .finally(() => setHistoryLoading(false))
-  }, [trimmedHandle, settings.historyLimit])
-
-  useEffect(() => {
-    fetchHistory()
-  }, [fetchHistory])
-
-  const handleFetchProblem = useCallback(async () => {
-    setLoading(true)
-    setError(null)
-    setSyncStatus(null)
+import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router-dom'
+import {
+  ArrowPathRoundedSquareIcon,
+  ArrowRightIcon,
+  BookOpenIcon,
+  GlobeAltIcon,
+  HashtagIcon,
+} from '@heroicons/react/24/outline'
+import type { Source } from 'shared/types'
+import type { Practice } from '../hooks/usePractice'
+import { parseIds } from '../utils/preferences'
+import TimerPanel from '../components/TimerPanel'
+import ProblemCard, { Review } from '../components/ProblemCard'
+const choices = [
+  ['workbook', '연습장', BookOpenIcon],
+  ['solved.ac', '실버 랜덤', GlobeAltIcon],
+  ['manual', '백준 번호', HashtagIcon],
+] as const
+function Picker({ app }: { app: Practice }) {
+  const { busy, state, settings, choose, report } = app
+  const [source, setSource] = useState<Source>(state?.draw?.problem.source || 'workbook')
+  const [numbers, setNumbers] = useState('')
+  const [id, setId] = useState('0')
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
     try {
-      const response = await fetchRandomProblem(settings)
-      setProblem(response.problem, settings.defaultDurationMin * 60)
-      setRunId(null)
-      setStartedAt(null)
-      setResult(null)
-      setNotes('')
-      timer.reset(settings.defaultDurationMin * 60 * 1000)
-      addRecentProblem(response.problem.problemId)
-      setStatusMessages([
-        response.totalCount
-          ? `총 ${numberFormat.format(response.totalCount)}개의 후보 중 무작위로 선택했어요.`
-          : '문제를 무작위로 선택했어요.',
-      ])
-      setQuerySummary(response.query)
-      if (!settings.hideMeta.tier) {
-        setSpoilerVisibility('tier', true)
-      }
-      if (!settings.hideMeta.tags) {
-        setSpoilerVisibility('tags', true)
-      }
-      if (!settings.hideMeta.algorithms) {
-        setSpoilerVisibility('algorithms', true)
-      }
+      const ids =
+        source === 'workbook' && id !== '0' ? [Number(id)] : source === 'manual' ? parseIds(numbers) : []
+      if (await choose(source, ids)) document.getElementById('problem-title')?.focus()
     } catch (err) {
-      setError(err instanceof Error ? err.message : '문제를 가져오는 중 오류가 발생했습니다.')
-    } finally {
-      setLoading(false)
+      report(err)
     }
-  }, [addRecentProblem, setNotes, setProblem, setResult, setRunId, setSpoilerVisibility, setStartedAt, settings, timer])
-
-  const handleOpenBaekjoon = useCallback(async () => {
-    if (!problem) return
-    setSyncStatus(null)
-    ensureNotificationPermission()
-    const now = Date.now()
-    timer.start(timer.durationMs)
-    setDurationSec(Math.round(timer.durationMs / 1000))
-    setStartedAt(now)
-    try {
-      const response = await createRun({
-        handle: trimmedHandle || 'anonymous',
-        problem,
-        tier: problem.tier,
-        durationSec: Math.round(timer.durationMs / 1000),
-        startedAt: now,
-        apiKey: settings.apiKey,
-        webhookUrl: settings.webhookOverride,
-      })
-      setRunId(response.id)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : '기록 생성에 실패했습니다.')
-    }
-    window.open(problem.bojUrl, '_blank', 'noopener,noreferrer')
-  }, [
-    problem,
-    setDurationSec,
-    setRunId,
-    setStartedAt,
-    settings.apiKey,
-    trimmedHandle,
-    settings.webhookOverride,
-    timer,
-  ])
-
-  const handlePause = useCallback(() => {
-    timer.pause()
-  }, [timer])
-
-  const handleReset = useCallback(() => {
-    timer.reset(settings.defaultDurationMin * 60 * 1000)
-    setRunId(null)
-    setStartedAt(null)
-    setResult(null)
-    setNotes('')
-    setDurationSec(settings.defaultDurationMin * 60)
-    setSyncStatus(null)
-  }, [setDurationSec, setNotes, setResult, setRunId, setStartedAt, settings.defaultDurationMin, timer])
-
-  const handleExtend = useCallback(() => {
-    timer.extend(settings.extendStepMin * 60 * 1000)
-    setDurationSec(durationSec + settings.extendStepMin * 60)
-  }, [durationSec, setDurationSec, settings.extendStepMin, timer])
-
-  const handleOpenPopup = () => {
-    window.open(`${window.location.origin}/mini`, 'solandi-mini', 'width=320,height=200')
   }
-
-
-  const handleSyncRecords = useCallback(async () => {
-    if (!runId) {
-      setError('진행 중인 기록이 없습니다.')
-      return
-    }
-    if (!trimmedHandle) {
-      setError(null)
-      setSyncStatus('⚠️ solved.ac 기록을 동기화하려면 설정에서 백준 핸들을 입력해주세요.')
-      return
-    }
-    timer.pause()
-    setError(null)
-    setSyncStatus('solved.ac 기록을 확인하는 중입니다...')
-    try {
-      const endedAt = Date.now()
-      const response = await syncRunFromSolvedAc({
-        id: runId,
-        endedAt,
-        revealsUsed,
-        notes,
-        apiKey: settings.apiKey,
-        webhookUrl: settings.webhookOverride,
-      })
-      setResult(response.result)
-      const message =
-        response.result === 'solved'
-          ? '✅ solved.ac 기록을 기반으로 해결 완료로 저장했어요.'
-          : response.result === 'partial'
-          ? '🟡 solved.ac에서 시도 기록만 확인되어 부분 성공으로 저장했어요.'
-          : '❌ solved.ac에서 제출 기록을 찾지 못해 실패로 저장했어요.'
-      setSyncStatus(message)
-      fetchHistory()
-    } catch (err) {
-      setSyncStatus(null)
-      setError(err instanceof Error ? err.message : '기록 동기화에 실패했습니다.')
-    }
-  }, [runId, trimmedHandle, settings.apiKey, settings.webhookOverride, timer, revealsUsed, notes, setResult, fetchHistory])
-
-  const prevFinishedRef = useRef(false)
-  useEffect(() => {
-    if (hasFinished && !prevFinishedRef.current) {
-      if (settings.sound.enabled) {
-        void playAlarm(settings.sound.volume)
-      }
-      if (!lastNotificationAt || Date.now() - lastNotificationAt > 1000) {
-        notifyTimerFinished()
-        setLastNotificationAt(Date.now())
-      }
-    }
-    prevFinishedRef.current = hasFinished
-  }, [hasFinished, lastNotificationAt, settings.sound.enabled, settings.sound.volume])
-
-  const handleNotesChange = (event: ChangeEvent<HTMLTextAreaElement>) => {
-    setNotes(event.target.value)
-  }
-
-  const timerExtendMinutes = useMemo(() => settings.extendStepMin, [settings.extendStepMin])
-
+  const book = state?.book || []
+  const online = source === 'solved.ac'
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-      <div className="space-y-6">
-        <div className="rounded-2xl border border-slate-200 bg-white/80 p-6 shadow-sm backdrop-blur dark:border-slate-800 dark:bg-slate-900/70">
-          <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold text-slate-900 dark:text-white">타이머 제어</h2>
-            <div className="text-xs text-slate-500 dark:text-slate-400">
-              시작 시간: {runStore.startedAt ? dayjs(runStore.startedAt).format('HH:mm:ss') : '-'}
-            </div>
-          </div>
-          <TimerPanel
-            seconds={timer.seconds}
-            isRunning={timer.isRunning}
-            hasFinished={hasFinished}
-            onStart={() => {
-              if (timer.isRunning) return
-              if (timer.remainingMs < timer.durationMs) {
-                timer.resume()
-              } else {
-                timer.start(timer.durationMs)
-              }
-            }}
-            onPause={handlePause}
-            onReset={handleReset}
-            onExtend={handleExtend}
-            onOpenPopup={handleOpenPopup}
-            extendMinutes={timerExtendMinutes}
-          />
-          <div className="mt-4 space-y-3 text-xs text-slate-600 dark:text-slate-400">
-            <div className="flex flex-wrap items-center gap-3">
-              <button
-                type="button"
-                onClick={handleSyncRecords}
-                disabled={!runId}
-                className="rounded-lg bg-brand-500 px-3 py-2 font-semibold text-white shadow-sm transition hover:bg-brand-600 focus:outline-none focus:ring-2 focus:ring-brand-300 disabled:cursor-not-allowed disabled:opacity-60"
-              >
-                기록 가져오기
-              </button>
-              {!trimmedHandle && (
-                <span className="rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] text-amber-700 dark:border-amber-400/40 dark:bg-amber-500/10 dark:text-amber-200">
-                  solved.ac 기록을 가져오려면 설정 패널에서 백준 핸들을 입력해주세요.
-                </span>
-              )}
-            </div>
-            {syncStatus && (
-              <p className="rounded-lg bg-slate-100/80 px-3 py-2 text-[13px] text-slate-700 dark:bg-slate-800/60 dark:text-slate-200">
-                {syncStatus}
-              </p>
-            )}
-            <textarea
-              value={notes}
-              onChange={handleNotesChange}
-              placeholder="메모를 남겨보세요"
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-200 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-            />
-          </div>
-        </div>
-
-        <ProblemCard
-          problem={problem}
-          onOpenBaekjoon={handleOpenBaekjoon}
-          onFetchNew={handleFetchProblem}
-          loading={loading}
-          statusMessages={statusMessages}
-          error={error}
-          querySummary={querySummary}
-        />
-
-        <RunHistory runs={history} loading={historyLoading} onRefresh={fetchHistory} />
+    <div className="card picker stack">
+      <div className="row apart">
+        <h2>문제 선택</h2>
+        <small>
+          {online ? 'solved.ac' : source === 'workbook' ? book.length + '가지 유형별 연습' : 'acmicpc.net'}
+        </small>
       </div>
-      <div className="space-y-6">
-        <SettingsPanel />
+      <div className="sources row" role="group" aria-label="문제 출처">
+        {choices.map(([value, label, Icon]) => (
+          <button key={value} aria-pressed={source === value} onClick={() => setSource(value)}>
+            <Icon />
+            {label}
+          </button>
+        ))}
       </div>
+      <form onSubmit={submit} className="stack tight">
+        {source === 'workbook' ? (
+          <>
+            <p>예제로 풀이를 연습하고, 매번 바뀌는 검산 입력에 맞춰 출력값을 확인하세요.</p>
+            <label className="sr" htmlFor="book">
+              연습장 문제
+            </label>
+            <select id="book" value={id} onChange={(e) => setId(e.target.value)}>
+              <option value="0">전체 문제에서 무작위 선택</option>
+              {book.map((b, i) => (
+                <option key={b.problemId} value={b.problemId}>
+                  {String(i + 1).padStart(2, '0')} · {b.titleKo}
+                  {!settings.hideTier ? ' (' + b.tier + ')' : ''}
+                </option>
+              ))}
+            </select>
+          </>
+        ) : online ? (
+          <div className="inset stack tight">
+            <p>
+              실버 V부터 I까지 검색해 백준 문제로 연결합니다. 검색이 안 되면 번호로 직접 고를 수 있어요.
+            </p>
+            <span className="small">
+              {settings.language === 'ko' ? '한국어' : '전체 언어'} ·{' '}
+              {settings.bojHandle || '아이디 미지정'} · 포함 {settings.includeTags.join(', ') || '전체'} ·
+              제외 {settings.excludeTags.join(', ') || '없음'}
+            </span>
+            <Link to="/settings">
+              아이디와 검색 조건 변경 <ArrowRightIcon />
+            </Link>
+          </div>
+        ) : (
+          <>
+            <label>
+              문제 번호
+              <input
+                required
+                value={numbers}
+                onChange={(e) => setNumbers(e.target.value)}
+                maxLength={850}
+                placeholder="예) 1000, 1012, 1920"
+              />
+            </label>
+            <p>번호가 여러 개면 하나를 뽑습니다. 존재 여부와 난이도는 백준에서 확인하세요.</p>
+          </>
+        )}
+        <button disabled={busy} className={state?.draw ? '' : 'primary large'}>
+          {source === 'workbook' && id !== '0' ? (
+            <>
+              <ArrowRightIcon />이 문제로 연습
+            </>
+          ) : (
+            <>
+              <ArrowPathRoundedSquareIcon />
+              {state?.draw ? '새 문제 뽑기' : '문제 뽑기'}
+            </>
+          )}
+        </button>
+      </form>
     </div>
+  )
+}
+export default function HomePage({ app, ms }: { app: Practice; ms: number }) {
+  const { completed, state, dismiss } = app
+  const { stats, active, draw } = state!
+  const problem = active?.problem || draw?.problem
+  return (
+    <>
+      <div className="heading">
+        <div>
+          <span className="eyebrow">ALGORITHM PRACTICE</span>
+          <h1>{active ? '문제 풀이' : completed ? '오늘의 풀이' : '알고리즘 연습장'}</h1>
+        </div>
+        <div className="summary">
+          <span>
+            해결{' '}
+            <b>
+              {stats.solved}
+              <small> / {stats.total}</small>
+            </b>
+          </span>
+          <span>
+            누적 점수 <b>{stats.points}</b>
+          </span>
+          <Link to="/history">
+            복습 표시 <b>{stats.marked}</b> <ArrowRightIcon />
+          </Link>
+        </div>
+      </div>
+      <div className="layout">
+        <div className="stack main-col">
+          {completed && (
+            <div className="card stack">
+              <Review key={completed.id} run={completed} app={app} />
+              <button className="primary" onClick={dismiss}>
+                다음 연습 준비 <ArrowRightIcon />
+              </button>
+            </div>
+          )}
+          {!active && !completed && <Picker app={app} />}
+          {problem && <ProblemCard key={active?.id || draw?.token} app={app} ms={ms} />}
+          {!active && !draw && !completed && (
+            <section className="guide">
+              <BookOpenIcon />
+              <div>
+                <h2>오답을 다음 문제로</h2>
+                <p>
+                  풀이 중 막힌 부분을 메모하고 복습 표시를 남기세요. 복습 노트에서 같은 문제를 새 입력으로
+                  다시 풀 수 있어요.
+                </p>
+                <Link to="/history">
+                  복습 노트 보기 <ArrowRightIcon />
+                </Link>
+              </div>
+            </section>
+          )}
+        </div>
+        <aside>
+          <TimerPanel app={app} ms={ms} />
+        </aside>
+      </div>
+    </>
   )
 }
