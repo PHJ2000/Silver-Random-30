@@ -1,6 +1,6 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, statSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, statSync, rmSync, writeFileSync, existsSync, readdirSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { DatabaseSync } from 'node:sqlite'
 import os from 'node:os'
@@ -14,8 +14,8 @@ durationSec INTEGER NOT NULL,result TEXT,timeRemainingSec INTEGER,revealsUsed IN
 INSERT INTO runs VALUES ('old','sample',1012,'S',12,21,1800,'solved',2,0,'예전 기록','must-omit');`)
 old.close()
 after(() => rmSync(dir, { recursive: true, force: true }))
-const tool = (name, out) =>
-  spawnSync(process.execPath, ['dist/' + name + '.js', out], {
+const tool = (name, ...args) =>
+  spawnSync(process.execPath, ['dist/' + name + '.js', ...args], {
     env: {
       ...process.env,
       SILVER_DATA: dir,
@@ -56,4 +56,43 @@ test('운영 중에도 WAL 내용을 한 파일에 백업하며 같은 경로를
   } finally {
     source.close()
   }
+})
+
+test('복원 전 사본을 검사하고 새 디렉터리에만 동일한 내용을 기록한다', () => {
+  const backup = path.join(dir, 'before-upgrade.db')
+  const target = path.join(dir, '한글 복원본')
+  assert.equal(tool('backup', backup).status, 0)
+  const original = readFileSync(backup)
+  const before = readdirSync(dir).sort()
+  const check = tool('restore', backup)
+  assert.equal(check.status, 0, check.stderr)
+  assert.match(check.stdout, /검사 완료/)
+  assert(!check.stdout.includes('must-omit'))
+  assert.deepEqual(readdirSync(dir).sort(), before)
+  const saved = tool('restore', backup, '--to', target)
+  assert.equal(saved.status, 0, saved.stderr)
+  const out = path.join(target, 'solandi.db')
+  assert.deepEqual(readFileSync(out), original)
+  if (process.platform !== 'win32') {
+    assert.equal(statSync(target).mode & 0o777, 0o700)
+    assert.equal(statSync(out).mode & 0o777, 0o600)
+  }
+  writeFileSync(out, '현재 작업은 유지')
+  assert.notEqual(tool('restore', backup, '--to', target).status, 0)
+  assert.equal(readFileSync(out, 'utf8'), '현재 작업은 유지')
+  assert.deepEqual(readFileSync(backup), original)
+})
+
+test('부분 복사·다른 DB·WAL 동반 파일은 새 디렉터리 생성 전 중단한다', () => {
+  const suspect = path.join(dir, 'bad.db')
+  const target = path.join(dir, 'unused')
+  const other = new DatabaseSync(suspect)
+  other.exec('CREATE TABLE messages (id INTEGER PRIMARY KEY)')
+  other.close()
+  assert.notEqual(tool('restore', suspect, '--to', target).status, 0)
+  writeFileSync(suspect, readFileSync(file).subarray(0, 196))
+  assert.notEqual(tool('restore', suspect, '--to', target).status, 0)
+  writeFileSync(suspect + '-wal', 'pending')
+  assert.match(tool('restore', suspect, '--to', target).stderr, /보조 파일/)
+  assert.equal(existsSync(target), false)
 })

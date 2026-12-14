@@ -46,10 +46,12 @@ writeFileSync(
     '2. node server/dist/index.js',
     '3. 브라우저에서 http://localhost:8080 열기',
     '',
+    '같은 서버의 스터디에서는 연습장의 오늘의 공통 문제를 선택하세요.',
+    '기록을 옮기기 전에 README의 2.x 백업 검사와 복원 절차를 확인하세요.',
     '종료는 터미널에서 Ctrl+C입니다. 기록은 data 폴더에 저장됩니다.',
     '압축을 풀어 쓰기 가능한 개인 폴더에서 실행하세요. 설정에서 개인 복구 코드를 보관하세요.',
     'README.md의 설치와 빌드, 개발, Docker 절차는 전체 소스 저장소용입니다.',
-    'https://github.com/PHJ2000/Silver-Random-30/tree/product/phase2-20261214',
+    'https://github.com/PHJ2000/Silver-Random-30/tree/product/phase3-20261214',
   ].join('\n'),
 )
 console.log('실행 파일 준비 완료 · ' + dest)

@@ -216,7 +216,11 @@ export default function TimerPanel({
             <p>시작·남은 시간·결과를 Discord로 전송합니다.</p>
           )}
           {draw ? (
-            <button className="primary large" onClick={start} disabled={busy}>
+            <button
+              className="primary large"
+              onClick={start}
+              disabled={busy || (!!draw.problem.studyDay && draw.problem.studyDay !== state?.daily.day)}
+            >
               <PlayIcon />
               {duration}분 시작
             </button>

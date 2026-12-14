@@ -30,6 +30,11 @@ CREATE TABLE IF NOT EXISTS sessions_v2(
 CREATE UNIQUE INDEX IF NOT EXISTS single_active ON sessions_v2(owner) WHERE ended IS NULL;
 CREATE INDEX IF NOT EXISTS private_recent ON sessions_v2(owner,started DESC);
 CREATE INDEX IF NOT EXISTS weekly_board ON sessions_v2(sharing,ended);
+CREATE TABLE IF NOT EXISTS study_inputs(
+ day TEXT PRIMARY KEY, content TEXT NOT NULL, expected TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS daily_per_owner ON sessions_v2(owner,json_extract(content,'$.studyDay'))
+ WHERE json_extract(content,'$.studyDay') IS NOT NULL;
 CREATE TABLE IF NOT EXISTS candidates(
  owner TEXT PRIMARY KEY REFERENCES visitors(id), token TEXT NOT NULL, content TEXT NOT NULL,
  expected TEXT, created INTEGER NOT NULL, total INTEGER NOT NULL, repeated INTEGER NOT NULL

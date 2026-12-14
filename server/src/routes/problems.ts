@@ -1,3 +1,4 @@
+import { dailyDraw } from '../daily.js'
 import { randomInt, randomUUID } from 'node:crypto'
 import { Router } from 'express'
 import { z } from 'zod'
@@ -32,6 +33,16 @@ export function candidate(owner: string) {
 router.get('/current', (_req, res) => res.json({ draw: candidate(res.locals.owner) }))
 export const catalog = book.map((e, i) => ({ problemId: -1 - i, titleKo: e.title, tier: e.tier }))
 router.get('/book', (_req, res) => res.json({ items: catalog }))
+const daily = z
+  .object({
+    day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    previous: z.string().uuid().nullable(),
+  })
+  .strict()
+router.post('/daily', (req, res) => {
+  const { day, previous } = daily.parse(req.body)
+  res.json(dailyDraw(res.locals.owner, day, previous))
+})
 router.post('/random', async (req, res) => {
   const options = payload.parse(req.body)
   const { owner } = res.locals

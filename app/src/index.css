@@ -1189,3 +1189,64 @@ td small {
     scroll-margin-top: 62px;
   }
 }
+
+.daily {
+  border-top: 1px solid var(--line);
+  padding-top: 18px;
+  display: grid;
+  gap: 12px;
+}
+.daily h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 1rem;
+}
+.daily h3 svg {
+  width: 21px;
+  color: var(--accent);
+}
+.daily-title strong {
+  font-size: 1.08rem;
+}
+.daily ol {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 5px;
+  margin: 0;
+  padding: 0;
+}
+.daily li {
+  background: var(--low);
+  color: var(--hint);
+  text-align: center;
+  display: grid;
+  align-content: center;
+  gap: 3px;
+  min-width: 0;
+  padding: 7px 1px;
+  border-radius: 8px;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+}
+.daily li[aria-current] {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.daily li[data-state='solved'] {
+  background: var(--good-bg);
+  color: var(--good);
+}
+.daily li[data-state='failed'] {
+  background: var(--bad-bg);
+  color: var(--bad);
+}
+@media (max-width: 440px) {
+  .daily ol {
+    gap: 3px;
+  }
+  .daily li {
+    font-size: 0.71rem;
+    letter-spacing: -0.035em;
+  }
+}

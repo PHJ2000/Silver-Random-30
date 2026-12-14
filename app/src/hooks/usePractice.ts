@@ -56,12 +56,12 @@ export function usePractice(config: Session) {
     const reviewId = lastRun.current
     const before = performance.now()
     try {
-      const { active, draw, stats, book, serverTime, review } = await api<PracticeSnapshot>(
+      const { active, draw, stats, book, daily, serverTime, review } = await api<PracticeSnapshot>(
         'runs/workspace' + (reviewId ? '?review=' + encodeURIComponent(reviewId) : ''),
       )
       if (id !== sequence.current) return
       const anchor = serverTime - (before + performance.now()) / 2
-      setState({ active, draw, stats, book, anchor })
+      setState({ active, draw, stats, book, daily, anchor })
       track(active ?? review)
       setCompleted(review)
       setRevision((r) => r + 1)
@@ -109,6 +109,18 @@ export function usePractice(config: Session) {
     const timer = setTimeout(() => setSuccess(''), 3500)
     return () => clearTimeout(timer)
   }, [success])
+  const nextDay = state && !state.active ? state.daily.nextDayAt - state.anchor : undefined
+  useEffect(() => {
+    if (nextDay === undefined) return
+    const timer = window.setTimeout(
+      () => {
+        if (locked.current) needsReload.current = true
+        else void reload()
+      },
+      Math.max(1000, nextDay - performance.now() + 200),
+    )
+    return () => window.clearTimeout(timer)
+  }, [nextDay, reload])
   const perform = async (work: () => Promise<void>, feedback = '') => {
     if (locked.current) return false
     locked.current = true
@@ -138,6 +150,17 @@ export function usePractice(config: Session) {
       }
     }
   }
+  const pick = (draw: Draw) => {
+    setState((s) => s && { ...s, active: null, draw })
+    track(null)
+    remember(draw.problem.problemId)
+    setCompleted(null)
+  }
+  const chooseDaily = () =>
+    perform(async () => {
+      if (!state || state.active) throw Error('연습장을 다시 동기화하세요.')
+      pick(await api<Draw>('problems/daily', { day: state.daily.day, previous: state.draw?.token ?? null }))
+    })
   const choose = (source: Source, ids: number[] = []) =>
     perform(async () => {
       const {
@@ -155,10 +178,7 @@ export function usePractice(config: Session) {
         recent,
         filters: { handle, excludeSolved, excludeTried, language, includeTags, excludeTags },
       })
-      setState((s) => s && { ...s, active: null, draw })
-      track(null)
-      remember(draw.problem.problemId)
-      setCompleted(null)
+      pick(draw)
     })
   const apply = ({ run, serverTime }: Change) => {
     const anchor = serverTime - performance.now()
@@ -212,6 +232,7 @@ export function usePractice(config: Session) {
     offline,
     reload,
     choose,
+    chooseDaily,
     start,
     act,
     dismiss: () => {

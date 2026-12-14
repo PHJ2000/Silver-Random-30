@@ -10,6 +10,7 @@ import {
 import type { Source } from 'shared/types'
 import type { Practice } from '../hooks/usePractice'
 import { parseIds } from '../utils/preferences'
+import DailyPractice from '../components/DailyPractice'
 import TimerPanel from '../components/TimerPanel'
 import ProblemCard, { Review } from '../components/ProblemCard'
 const choices = [
@@ -109,6 +110,7 @@ function Picker({ app }: { app: Practice }) {
           )}
         </button>
       </form>
+      {source === 'workbook' && <DailyPractice app={app} />}
     </div>
   )
 }

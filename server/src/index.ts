@@ -61,7 +61,7 @@ app.use(
 app.use('/api', config)
 app.use('/api', requireVisitor)
 app.use(
-  '/api/problems/random',
+  ['/api/problems/random', '/api/problems/daily'],
   rateLimit({
     windowMs: 60000,
     limit: 80,

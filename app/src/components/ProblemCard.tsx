@@ -17,7 +17,9 @@ import { display, stamp } from '../utils/time'
 export const labels = { solved: '해결', partial: '부분 해결', failed: '미해결' }
 const checks = { checked: '출력 검산 완료', manual: '직접 기록', 'solved.ac': 'solved.ac 공개 이력' }
 export const where = (p: Problem) =>
-  p.exercise ? '연습 ' + String(-p.problemId).padStart(2, '0') : '백준 #' + p.problemId
+  p.exercise
+    ? (p.studyDay ? p.studyDay + ' 공통 · ' : '') + '연습 ' + String(-p.problemId).padStart(2, '0')
+    : '백준 #' + p.problemId
 
 function Block({ label, value }: { label: string; value: string }) {
   const [copied, setCopied] = useState('')
@@ -355,7 +357,7 @@ export default function ProblemCard({ app, ms }: { app: Practice; ms: number }) 
     <article className="card stack problem">
       <div className="row apart wraprow">
         <span className="tag">{where(problem)}</span>
-        {draw && (
+        {draw && !problem.studyDay && (
           <span className="small">
             {draw.repeated ? '최근 뽑은 문제입니다.' : draw.totalCount + '개 중 선택'}
           </span>
@@ -438,7 +440,14 @@ export default function ProblemCard({ app, ms }: { app: Practice; ms: number }) 
               <Link to="/settings">변경</Link>
             </p>
           )}
-          <button disabled={busy} className="primary start-inline" onClick={app.start}>
+          {problem.studyDay && problem.studyDay !== state!.daily.day && (
+            <p role="status">선택한 공통 문제의 날짜가 지났습니다. 위에서 오늘의 문제를 선택하세요.</p>
+          )}
+          <button
+            disabled={busy || (!!problem.studyDay && problem.studyDay !== state!.daily.day)}
+            className="primary start-inline"
+            onClick={app.start}
+          >
             <PlayIcon />
             {settings.defaultDurationMin}분 시작
           </button>

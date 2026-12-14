@@ -12,7 +12,8 @@
     "build": "tsc -p tsconfig.json",
     "test": "npm run build && node --test tests/*.test.mjs",
     "export:legacy": "node dist/legacy.js",
-    "backup": "node dist/backup.js"
+    "backup": "node dist/backup.js",
+    "restore": "node dist/restore.js"
   },
   "dependencies": {
     "dotenv": "^17.2.0",

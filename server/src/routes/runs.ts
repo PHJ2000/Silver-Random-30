@@ -1,3 +1,4 @@
+import { dailyProgress, studyDate } from '../daily.js'
 import { Router } from 'express'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
@@ -154,6 +155,7 @@ router.get('/workspace', (req, res) => {
       draw,
       review: previous ? view(previous, serverTime) : null,
       book: catalog,
+      daily: dailyProgress(owner, serverTime),
       stats,
       serverTime,
     }
@@ -175,7 +177,7 @@ router.get('/', (req, res) => {
   const offset = z.coerce.number().int().min(0).max(1_000_000).default(0).parse(req.query.offset)
   const own = res.locals.owner
   const scope = z
-    .enum(['all', 'marked', 'review', 'solved', 'shared'])
+    .enum(['all', 'marked', 'review', 'solved', 'shared', 'daily'])
     .default('all')
     .parse(req.query.scope)
   const search = z.string().trim().max(80).default('').parse(req.query.q)
@@ -184,6 +186,7 @@ router.get('/', (req, res) => {
   if (scope === 'marked') clauses.push('bookmark=1')
   if (scope === 'review') clauses.push("result!='solved'")
   if (scope === 'solved') clauses.push("result='solved'")
+  if (scope === 'daily') clauses.push("json_extract(content,'$.studyDay') IS NOT NULL")
   if (scope === 'shared') clauses.push('sharing=1')
   if (search) {
     clauses.push(
@@ -227,6 +230,8 @@ router.post('/', (req, res) => {
     const id = randomUUID(),
       now = Date.now(),
       duration = values.minutes * 60
+    if (problem.studyDay && problem.studyDay !== studyDate(now))
+      throw new ProblemError('시작 전에 날짜가 바뀌었습니다. 오늘의 공통 문제를 다시 선택하세요.', 409)
     db.prepare(
       `INSERT INTO sessions_v2(id,owner,draw,problem,content,expected,handle,name,sharing,notifications,started,duration,deadline,remaining)
     VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,

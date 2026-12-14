@@ -3,6 +3,7 @@ export type Source = 'workbook' | 'manual' | 'solved.ac'
 export type Verdict = 'checked' | 'manual' | 'solved.ac'
 export type Reveal = 'tier' | 'tags' | 'hint'
 export interface Problem {
+  studyDay?: string
   problemId: number
   source: Source
   titleKo: string
@@ -61,7 +62,14 @@ export interface Draw {
   repeated: boolean
 }
 
+export interface Daily {
+  day: string
+  nextDayAt: number
+  title: string
+  days: { day: string; result: RunResult | 'active' | null }[]
+}
 export interface PracticeSnapshot {
+  daily: Daily
   active: Run | null
   draw: Draw | null
   review: Run | null

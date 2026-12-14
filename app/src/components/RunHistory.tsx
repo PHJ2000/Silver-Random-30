@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   ArrowDownTrayIcon,
   BookmarkIcon,
@@ -17,12 +17,15 @@ const scopes = [
   ['review', '아직 못 푼 문제'],
   ['solved', '해결'],
   ['shared', '순위 공개'],
+  ['daily', '공통 문제'],
 ]
 export default function RunHistory({ app }: { app: Practice }) {
   const { revision, report, config } = app
   const [query, setQuery] = useState('')
   const [q, setQ] = useState('')
-  const [scope, setScope] = useState('all')
+  const [params, setParams] = useSearchParams()
+  const requested = params.get('scope')
+  const scope = scopes.find(([key]) => key === requested)?.[0] ?? 'all'
   const [page, setPage] = useState(0)
   const [open, setOpen] = useState('')
   const [data, setData] = useState<History>()
@@ -88,7 +91,7 @@ export default function RunHistory({ app }: { app: Practice }) {
             aria-label="기록 구분"
             value={scope}
             onChange={(e) => {
-              setScope(e.target.value)
+              setParams(e.target.value === 'all' ? {} : { scope: e.target.value }, { replace: true })
               setOpen('')
               setPage(0)
             }}
