@@ -318,3 +318,78 @@ test('유형을 처음부터 표시해도 한 번만 차감하며 순위 공개�
   await api(edit, { type: 'unshare', version: done.version })
   assert(!(await api('leaderboard')).mine)
 })
+
+test('연습장 복구는 한 계정의 30분 시계, 문제, 종료 결과만 일관되게 돌려준다', async () => {
+  const api = await enter()
+  const other = await enter()
+  const empty = await api('runs/workspace')
+  assert.equal(empty.active, null)
+  assert.equal(empty.review, null)
+  assert.equal(empty.draw, null)
+  assert.equal(empty.stats.total, 0)
+  assert.equal(empty.book.length, book.length)
+  const candidate = await draw(api)
+  const pending = await api('runs/workspace')
+  assert.deepEqual(pending.draw, candidate)
+  const token = candidate.token
+  const { run } = await api('runs', { token, sharing: true }, 201)
+  const url = 'runs/workspace?review=' + run.id
+  const current = await api(url)
+  assert.equal(current.active.durationSec, 1800)
+  assert.equal(current.active.deadline, run.startedAt + 1800000)
+  assert.equal(current.active.remaining, run.deadline - current.serverTime)
+  assert.equal(current.active.answer, undefined)
+  assert.equal(current.review, null)
+  assert.equal(current.draw, null)
+  assert.equal((await api('runs', { token })).run.id, run.id)
+  const path = 'runs/' + run.id + '/actions'
+  const paused = (await api(path, { type: 'pause', version: 1 })).run
+  const restore = await api('session/recovery', {})
+  const guest = browser()
+  await guest('session', { key: secret, restore: restore.restore })
+  const recovered = await guest(url)
+  assert.equal(recovered.active.id, run.id)
+  assert.equal(recovered.active.deadline, null)
+  assert.equal(recovered.active.remaining, paused.remaining)
+  assert.equal(recovered.active.sharing, false)
+  await guest(path, { type: 'resume', version: 2 })
+  const finished = (await guest(path, { type: 'finish', version: 3, result: 'partial', notes: '복습' })).run
+  const after = await api(url)
+  assert.equal(after.active, null)
+  assert.equal(after.stats.total, 1)
+  assert.deepEqual(after.review, finished)
+  assert.equal((await api('runs/workspace')).review, null)
+  assert.equal((await other(url)).review, null)
+  assert.equal((await other(url)).stats.total, 0)
+  await api('runs/workspace?review=bad', null, 400)
+  await draw(api, -2)
+  assert.equal((await api(url)).review, null)
+})
+
+test('기본 도전은 마감 1ms 전까지 순위 대상이고 마감 시각에는 자동 제출하지 않는다', async (t) => {
+  const startTime = Date.now()
+  let now = startTime
+  t.mock.method(Date, 'now', () => now)
+  const early = await enter()
+  const late = await enter()
+  const first = await start(early, 1012, { sharing: true })
+  const second = await start(late, 1012, { sharing: true })
+  assert.equal(first.deadline, startTime + 30 * 60 * 1000)
+  assert.equal(second.deadline, first.deadline)
+  now = first.deadline - 1
+  const finish = { type: 'finish', version: 1, result: 'solved', notes: '' }
+  assert.equal((await early('runs/workspace')).active.remaining, 1)
+  const a = (await early('runs/' + first.id + '/actions', finish)).run
+  assert.equal(a.sharing, true)
+  assert.equal(a.remaining, 1)
+  now = first.deadline
+  const snapshot = await late('runs/workspace?review=' + second.id)
+  assert.equal(snapshot.active.remaining, 0)
+  assert.equal(snapshot.active.result, null)
+  assert.equal(snapshot.stats.total, 0)
+  assert.equal(snapshot.review, null)
+  const b = (await late('runs/' + second.id + '/actions', finish)).run
+  assert.equal(b.sharing, false)
+  assert.equal(b.remaining, 0)
+  assert.equal((await late('runs/workspace')).stats.total, 1)
+})

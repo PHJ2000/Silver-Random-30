@@ -11,6 +11,7 @@ import {
 } from '@heroicons/react/24/outline'
 import type { Run, Problem, RunResult } from 'shared/types'
 import type { Practice } from '../hooks/usePractice'
+import { draftOutput, saveOutput } from '../utils/continuity'
 import { display, stamp } from '../utils/time'
 
 export const labels = { solved: '해결', partial: '부분 해결', failed: '미해결' }
@@ -104,7 +105,14 @@ function useNotes(run: Run) {
 function Worklog({ app, run }: { app: Practice; run: Run }) {
   const { busy, act, settings } = app
   const { notes, change, conflict, warning, storageKey, check } = useNotes(run)
-  const [answer, setAnswer] = useState('')
+  const [answer, setAnswer] = useState(() => (run.result ? '' : draftOutput(run.id)))
+  const [restored, setRestored] = useState(!!answer)
+  const [draftFailed, setDraftFailed] = useState(false)
+  const editAnswer = (value: string) => {
+    setAnswer(value)
+    setRestored(false)
+    setDraftFailed(!saveOutput(run.id, value))
+  }
   const exercise = run.problem.exercise
   async function finish(result: RunResult | 'sync') {
     if (
@@ -118,6 +126,7 @@ function Worklog({ app, run }: { app: Practice; run: Run }) {
       result === 'sync' ? { type: 'sync', notes } : { type: 'finish', result, notes, answer },
     )
     if (saved) {
+      saveOutput(run.id, '')
       try {
         sessionStorage.removeItem(storageKey)
       } catch {
@@ -183,12 +192,33 @@ function Worklog({ app, run }: { app: Practice; run: Run }) {
                   required
                   rows={2}
                   maxLength={1500}
-                  onChange={(e) => setAnswer(e.target.value)}
+                  onChange={(e) => editAnswer(e.target.value)}
                   autoComplete="off"
                   spellCheck={false}
                   placeholder="공백과 줄바꿈은 동일하게 처리합니다."
                 />
               </label>
+              <div className="row apart wraprow">
+                <small role="status">
+                  {draftFailed
+                    ? '임시 저장이 꺼져 있어요. 새로고침 전에 출력값을 복사하세요.'
+                    : restored
+                      ? '이 탭에 임시 저장한 출력값을 복구했습니다.'
+                      : '입력한 출력값은 풀이를 마칠 때까지 이 탭에 임시 저장됩니다.'}
+                </small>
+                {answer && (
+                  <button
+                    type="button"
+                    className="plain small"
+                    disabled={busy}
+                    onClick={() => {
+                      if (confirm('입력한 출력값을 지울까요?')) editAnswer('')
+                    }}
+                  >
+                    출력값 지우기
+                  </button>
+                )}
+              </div>
               <button className="primary large" disabled={busy || !answer.trim()}>
                 <CheckCircleIcon />
                 검산하고 마치기

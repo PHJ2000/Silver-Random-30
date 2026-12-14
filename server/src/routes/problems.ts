@@ -30,9 +30,8 @@ export function candidate(owner: string) {
   }
 }
 router.get('/current', (_req, res) => res.json({ draw: candidate(res.locals.owner) }))
-router.get('/book', (_req, res) => {
-  res.json({ items: book.map((e, i) => ({ problemId: -1 - i, titleKo: e.title, tier: e.tier })) })
-})
+export const catalog = book.map((e, i) => ({ problemId: -1 - i, titleKo: e.title, tier: e.tier }))
+router.get('/book', (_req, res) => res.json({ items: catalog }))
 router.post('/random', async (req, res) => {
   const options = payload.parse(req.body)
   const { owner } = res.locals

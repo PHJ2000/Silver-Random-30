@@ -60,3 +60,12 @@ export interface Draw {
   totalCount: number
   repeated: boolean
 }
+
+export interface PracticeSnapshot {
+  active: Run | null
+  draw: Draw | null
+  review: Run | null
+  book: Pick<Problem, 'titleKo' | 'problemId' | 'tier'>[]
+  stats: { total: number; solved: number; points: number; marked: number }
+  serverTime: number
+}

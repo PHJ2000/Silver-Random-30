@@ -7,16 +7,16 @@ import { notifyTimerFinished } from '../utils/notifications'
 
 export function useClock({ state, settings }: Practice) {
   const run = state?.active,
-    skew = state?.skew || 0
-  const [now, setNow] = useState(Date.now)
+    anchor = state?.anchor ?? 0
+  const [now, setNow] = useState(() => performance.now())
   const last = useRef('')
   useEffect(() => {
-    setNow(Date.now())
+    setNow(performance.now())
     if (!run?.deadline) return
-    const id = window.setInterval(() => setNow(Date.now()), 250)
+    const id = window.setInterval(() => setNow(performance.now()), 250)
     return () => clearInterval(id)
-  }, [run?.deadline, skew])
-  const ms = run ? left(run, now + skew) : settings.defaultDurationMin * 60000
+  }, [run?.deadline, anchor])
+  const ms = run ? left(run, now + anchor) : settings.defaultDurationMin * 60000
   const label = display(ms)
   useEffect(() => {
     document.title = run

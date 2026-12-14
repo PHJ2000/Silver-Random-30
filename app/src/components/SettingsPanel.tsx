@@ -5,6 +5,7 @@ import { usePrefs, exportSettings } from '../store/settings'
 import { aliasPattern, handlePattern, tagPattern, readSettings } from '../utils/preferences'
 import { api } from '../utils/api'
 import { askPermission } from '../utils/notifications'
+import { clearPracticeTab } from '../utils/continuity'
 import { playAlarm } from '../utils/alarm'
 
 function labelTags(raw: string) {
@@ -302,12 +303,10 @@ function Identity({ app }: { app: Practice }) {
       }
       if (kind === 'restore') await api('session', { restore })
       else await api('session/' + kind, kind === 'erase' ? { confirm: '기록 삭제' } : {})
+      clearPracticeTab()
       publish(true)
       try {
         localStorage.removeItem('solandi:settings')
-        Object.keys(sessionStorage)
-          .filter((key) => key.startsWith('solandi:note:'))
-          .forEach((key) => sessionStorage.removeItem(key))
       } catch {
         /* restricted storage */
       }

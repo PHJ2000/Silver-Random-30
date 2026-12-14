@@ -49,7 +49,7 @@ writeFileSync(
     '종료는 터미널에서 Ctrl+C입니다. 기록은 data 폴더에 저장됩니다.',
     '압축을 풀어 쓰기 가능한 개인 폴더에서 실행하세요. 설정에서 개인 복구 코드를 보관하세요.',
     'README.md의 설치와 빌드, 개발, Docker 절차는 전체 소스 저장소용입니다.',
-    'https://github.com/PHJ2000/Silver-Random-30/tree/product/ready-20261212',
+    'https://github.com/PHJ2000/Silver-Random-30/tree/product/phase2-20261214',
   ].join('\n'),
 )
 console.log('실행 파일 준비 완료 · ' + dest)

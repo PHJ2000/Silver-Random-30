@@ -1,10 +1,11 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import type { Draw, Problem, Run, Session, Source, RunResult, Reveal } from 'shared/types'
+import type { Draw, PracticeSnapshot, Run, Session, Source, RunResult, Reveal } from 'shared/types'
 import { api, ApiError, message } from '../utils/api'
 import { usePrefs, remember } from '../store/settings'
+import { clearPracticeTab, currentRun, rememberRun } from '../utils/continuity'
 import { wakeAudio } from '../utils/alarm'
 
-type Stats = { total: number; solved: number; points: number; marked: number }
+type Stats = PracticeSnapshot['stats']
 type Action =
   | { type: 'pause' | 'resume' | 'reset' | 'unshare' }
   | { type: 'extend'; minutes: number }
@@ -13,8 +14,7 @@ type Action =
   | { type: 'sync'; notes: string }
   | { type: 'finish'; result: RunResult; notes: string; answer?: string }
 export type History = { runs: Run[]; stats: Stats; filtered: number }
-type Book = Pick<Problem, 'titleKo' | 'problemId' | 'tier'>[]
-type Snapshot = { active: Run | null; draw: Draw | null; stats: Stats; book: Book; skew: number }
+type Snapshot = Omit<PracticeSnapshot, 'review' | 'serverTime'> & { anchor: number }
 type Change = { run: Run; serverTime: number }
 const signal = 'solandi:change'
 export function publish(reconnect = false) {
@@ -33,7 +33,13 @@ export function usePractice(config: Session) {
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
   const sequence = useRef(0),
-    locked = useRef(false)
+    locked = useRef(false),
+    needsReload = useRef(false)
+  const lastRun = useRef<string | null | undefined>(undefined)
+  const track = useCallback((run: Run | null) => {
+    lastRun.current = run?.id ?? null
+    rememberRun(lastRun.current, !!run && !run.result)
+  }, [])
   const [success, setSuccess] = useState('')
   const [offline, setOffline] = useState(false)
   const { settings } = usePrefs()
@@ -44,54 +50,56 @@ export function usePractice(config: Session) {
       setError('연결이 만료됐습니다. 페이지를 새로고침해 다시 연결하세요.')
     } else setError(message(e))
   }, [])
-  const reload = useCallback(
-    async (clear = false) => {
-      const id = ++sequence.current
-      const before = Date.now()
-      try {
-        const [current, { draw }, { stats }, { items }] = await Promise.all([
-          api<{ run: Run | null; serverTime: number }>('runs/active'),
-          api<{ draw: Draw | null }>('problems/current'),
-          api<History>('runs?limit=1'),
-          api<{ items: Book }>('problems/book'),
-        ])
-        if (id !== sequence.current) return
-        setState({
-          active: current.run,
-          draw: current.run ? null : draw,
-          stats,
-          book: items,
-          skew: current.serverTime - (before + Date.now()) / 2,
-        })
-        if (current.run || draw || clear) setCompleted(null)
-        setRevision((r) => r + 1)
-        setOffline(false)
-      } catch (e) {
-        if (id !== sequence.current) return
-        setOffline(true)
-        report(e)
-      }
-    },
-    [report],
-  )
+  const reload = useCallback(async () => {
+    const id = ++sequence.current
+    if (lastRun.current === undefined) lastRun.current = currentRun()
+    const reviewId = lastRun.current
+    const before = performance.now()
+    try {
+      const { active, draw, stats, book, serverTime, review } = await api<PracticeSnapshot>(
+        'runs/workspace' + (reviewId ? '?review=' + encodeURIComponent(reviewId) : ''),
+      )
+      if (id !== sequence.current) return
+      const anchor = serverTime - (before + performance.now()) / 2
+      setState({ active, draw, stats, book, anchor })
+      track(active ?? review)
+      setCompleted(review)
+      setRevision((r) => r + 1)
+      setOffline(false)
+    } catch (e) {
+      if (id !== sequence.current) return
+      setOffline(true)
+      report(e)
+    }
+  }, [report, track])
   useEffect(() => {
+    const requestRefresh = () => {
+      if (locked.current) needsReload.current = true
+      else void reload()
+    }
     const refresh = () => {
-      if (!locked.current && document.visibilityState === 'visible') void reload()
+      if (document.visibilityState === 'visible') requestRefresh()
+    }
+    const restorePage = (event: PageTransitionEvent) => {
+      if (event.persisted) requestRefresh()
     }
     const other = (event: StorageEvent) => {
       if (event.key !== signal) return
       if (event.newValue?.startsWith('session:')) {
+        clearPracticeTab()
         location.reload()
         return
       }
-      if (!locked.current) void reload(true)
+      requestRefresh()
     }
     void reload()
     document.addEventListener('visibilitychange', refresh)
+    window.addEventListener('pageshow', restorePage)
     window.addEventListener('online', refresh)
     window.addEventListener('storage', other)
     return () => {
       document.removeEventListener('visibilitychange', refresh)
+      window.removeEventListener('pageshow', restorePage)
       window.removeEventListener('online', refresh)
       window.removeEventListener('storage', other)
     }
@@ -109,21 +117,25 @@ export function usePractice(config: Session) {
     setBusy(true)
     setSuccess('')
     try {
-      await work()
       setOffline(false)
+      await work()
       publish()
       setSuccess(feedback)
       return true
     } catch (e) {
       report(e)
       if (e instanceof ApiError) {
-        if (e.status === 409 || e.status === 404) await reload(true)
+        if (e.status === 409 || e.status === 404) await reload()
         if (e.status === 0 || (e.status >= 500 && e.status !== 503)) setOffline(true)
       }
       return false
     } finally {
       setBusy(false)
       locked.current = false
+      if (needsReload.current) {
+        needsReload.current = false
+        void reload()
+      }
     }
   }
   const choose = (source: Source, ids: number[] = []) =>
@@ -144,13 +156,14 @@ export function usePractice(config: Session) {
         filters: { handle, excludeSolved, excludeTried, language, includeTags, excludeTags },
       })
       setState((s) => s && { ...s, active: null, draw })
+      track(null)
       remember(draw.problem.problemId)
       setCompleted(null)
     })
   const apply = ({ run, serverTime }: Change) => {
-    setState(
-      (s) => s && { ...s, active: run.result ? null : run, draw: null, skew: serverTime - Date.now() },
-    )
+    const anchor = serverTime - performance.now()
+    track(run)
+    setState((s) => s && { ...s, active: run.result ? null : run, draw: null, anchor })
     setCompleted(run.result ? run : null)
   }
   const start = () =>
@@ -201,6 +214,10 @@ export function usePractice(config: Session) {
     choose,
     start,
     act,
-    dismiss: () => setCompleted(null),
+    dismiss: () => {
+      ++sequence.current
+      track(null)
+      setCompleted(null)
+    },
   }
 }

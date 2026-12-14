@@ -118,7 +118,7 @@ function Workspace({ config }: { config: Session }) {
   }, [pathname, setError])
   const sync = () => {
     setError('')
-    void reload(true)
+    void reload()
   }
   const status = (
     <div className="feedback">

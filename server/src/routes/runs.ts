@@ -1,7 +1,8 @@
 import { Router } from 'express'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import type { Problem, Reveal, Run, RunResult, Verdict } from '../../../shared/types.js'
+import { candidate, catalog } from './problems.js'
+import type { PracticeSnapshot, Problem, Reveal, Run, RunResult, Verdict } from '../../../shared/types.js'
 import { db, atomic } from '../db.js'
 import { ProblemError } from '../errors.js'
 import { sendDiscord, hasDiscord } from '../utils/discord.js'
@@ -120,6 +121,49 @@ function notify(row: Row, text: string) {
         text,
     )
 }
+function summary(own: string) {
+  return db
+    .prepare(
+      `SELECT count(*) as total,coalesce(sum(result='solved'),0) as solved,coalesce(sum(points),0) AS points,coalesce(sum(bookmark),0) AS marked
+   FROM sessions_v2 WHERE owner=? AND ended IS NOT NULL`,
+    )
+    .get(own) as PracticeSnapshot['stats']
+}
+
+// Keep the picker, timer and saved result in one read transaction. The client
+// may supply its last run ID, never an account ID or the answer to a live run.
+router.get('/workspace', (req, res) => {
+  const owner: string = res.locals.owner
+  const review = z.string().uuid().optional().parse(req.query.review)
+  let snapshot: PracticeSnapshot
+  db.exec('BEGIN')
+  try {
+    const active = db.prepare('SELECT * FROM sessions_v2 WHERE owner=? AND ended IS NULL').get(owner) as
+      Row | undefined
+    const draw = active ? null : candidate(owner)
+    const previous =
+      review && !active && !draw
+        ? (db
+            .prepare('SELECT * FROM sessions_v2 WHERE owner=? AND id=? AND ended IS NOT NULL')
+            .get(owner, review) as Row | undefined)
+        : undefined
+    const stats = summary(owner)
+    const serverTime = Date.now()
+    snapshot = {
+      active: active ? view(active, serverTime) : null,
+      draw,
+      review: previous ? view(previous, serverTime) : null,
+      book: catalog,
+      stats,
+      serverTime,
+    }
+    db.exec('COMMIT')
+  } catch (error) {
+    db.exec('ROLLBACK')
+    throw error
+  }
+  res.json(snapshot)
+})
 router.get('/active', (_req, res) => {
   const data = db
     .prepare('SELECT * FROM sessions_v2 WHERE owner=? AND ended IS NULL')
@@ -154,12 +198,7 @@ router.get('/', (req, res) => {
   const filtered = db
     .prepare('SELECT count(*) AS count FROM sessions_v2 WHERE ' + where)
     .get(...parameters)?.count
-  const stats = db
-    .prepare(
-      `SELECT count(*) as total,coalesce(sum(result='solved'),0) as solved,coalesce(sum(points),0) AS points,coalesce(sum(bookmark),0) AS marked
-   FROM sessions_v2 WHERE owner=? AND ended IS NOT NULL`,
-    )
-    .get(own)
+  const stats = summary(own)
   res.json({ runs: rows.map((row) => view(row)), stats, filtered })
 })
 router.get('/export', (_req, res) => {
