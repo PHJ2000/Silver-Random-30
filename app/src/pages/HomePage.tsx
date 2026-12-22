@@ -12,7 +12,8 @@ import type { Practice } from '../hooks/usePractice'
 import { parseIds } from '../utils/preferences'
 import DailyPractice from '../components/DailyPractice'
 import TimerPanel from '../components/TimerPanel'
-import ProblemCard, { Review } from '../components/ProblemCard'
+import ProblemCard from '../components/ProblemCard'
+import { Review } from '../components/Review'
 const choices = [
   ['workbook', '연습장', BookOpenIcon],
   ['solved.ac', '실버 랜덤', GlobeAltIcon],

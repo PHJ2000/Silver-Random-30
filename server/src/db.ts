@@ -42,7 +42,15 @@ CREATE TABLE IF NOT EXISTS candidates(
 `)
 // v1 records have no ownership proof. Never expose them by guessing a BOJ handle.
 export function atomic<T>(fn: () => T): T {
-  db.exec('BEGIN IMMEDIATE')
+  return transaction('BEGIN IMMEDIATE', fn)
+}
+
+export function readSnapshot<T>(fn: () => T): T {
+  return transaction('BEGIN', fn)
+}
+
+function transaction<T>(begin: 'BEGIN' | 'BEGIN IMMEDIATE', fn: () => T): T {
+  db.exec(begin)
   try {
     const out = fn()
     db.exec('COMMIT')

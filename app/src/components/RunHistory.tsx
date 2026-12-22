@@ -9,7 +9,8 @@ import {
 import type { Practice, History } from '../hooks/usePractice'
 import { api } from '../utils/api'
 import { stamp } from '../utils/time'
-import { Review, labels, where } from './ProblemCard'
+import { Review } from './Review'
+import { labels, where } from '../utils/problem'
 const size = 12
 const scopes = [
   ['all', '전체'],
