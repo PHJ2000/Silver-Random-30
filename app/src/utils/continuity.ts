@@ -60,3 +60,15 @@ export function clearPracticeTab() {
     // Storage may be disabled independently of cookies.
   }
 }
+
+// A response can arrive after the next edit. Only discard the text the
+// server just accepted, even when the worklog remounts in review mode.
+export function acknowledgeNote(id: string, saved: string) {
+  const key = 'solandi:note:' + id
+  try {
+    const draft = JSON.parse(sessionStorage.getItem(key) || 'null')
+    if (draft?.notes === saved) sessionStorage.removeItem(key)
+  } catch {
+    // Keep any unrecognized draft intact.
+  }
+}

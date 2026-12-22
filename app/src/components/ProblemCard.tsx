@@ -11,7 +11,7 @@ import {
 } from '@heroicons/react/24/outline'
 import type { Run, Problem, RunResult } from 'shared/types'
 import type { Practice } from '../hooks/usePractice'
-import { draftOutput, saveOutput } from '../utils/continuity'
+import { acknowledgeNote, draftOutput, saveOutput } from '../utils/continuity'
 import { display, stamp } from '../utils/time'
 
 export const labels = { solved: '해결', partial: '부분 해결', failed: '미해결' }
@@ -86,27 +86,22 @@ function useNotes(run: Run) {
   useEffect(() => {
     if (draft && run.notes === draft.notes) {
       setDraft(null)
-      try {
-        sessionStorage.removeItem(storageKey)
-      } catch {
-        /* isolated tab */
-      }
+      acknowledgeNote(run.id, run.notes)
     }
-  }, [draft, run.notes, storageKey])
+  }, [draft, run.id, run.notes])
   const conflict = !!draft && run.notes !== draft.base && run.notes !== draft.notes
   return {
     notes: draft?.notes ?? run.notes,
     change,
     conflict,
     warning,
-    storageKey,
     check: () => !conflict || confirm('다른 창에서 저장한 메모를 이 창의 내용으로 바꿀까요?'),
   }
 }
 
 function Worklog({ app, run }: { app: Practice; run: Run }) {
   const { busy, act, settings } = app
-  const { notes, change, conflict, warning, storageKey, check } = useNotes(run)
+  const { notes, change, conflict, warning, check } = useNotes(run)
   const [answer, setAnswer] = useState(() => (run.result ? '' : draftOutput(run.id)))
   const [restored, setRestored] = useState(!!answer)
   const [draftFailed, setDraftFailed] = useState(false)
@@ -129,11 +124,7 @@ function Worklog({ app, run }: { app: Practice; run: Run }) {
     )
     if (saved) {
       saveOutput(run.id, '')
-      try {
-        sessionStorage.removeItem(storageKey)
-      } catch {
-        /* memory only */
-      }
+      acknowledgeNote(run.id, notes)
       window.scrollTo(0, 0)
     }
   }

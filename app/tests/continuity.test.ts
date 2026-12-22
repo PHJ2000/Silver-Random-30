@@ -1,6 +1,13 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { clearPracticeTab, currentRun, draftOutput, rememberRun, saveOutput } from '../src/utils/continuity'
+import {
+  acknowledgeNote,
+  clearPracticeTab,
+  currentRun,
+  draftOutput,
+  rememberRun,
+  saveOutput,
+} from '../src/utils/continuity'
 
 const first = 'afbeaf7b-7bfc-46ba-a876-808d6beffb8c'
 const second = 'bb0408b5-3e69-49bb-bc86-73eb2ba30065'
@@ -67,4 +74,21 @@ test('브라우저 저장소가 차단되어도 입력과 서버 타이머를 �
   assert.equal(saveOutput(first, '123'), false)
   assert.doesNotThrow(() => rememberRun(first, true))
   assert.doesNotThrow(clearPracticeTab)
+})
+
+test('늦게 도착한 채점 응답은 다음 메모와 다른 풀이의 초안을 지우지 않는다', () => {
+  const storage = tab()
+  const key = 'solandi:note:' + first
+  const other = 'solandi:note:' + second
+  const next = JSON.stringify({ base: '', notes: '응답 대기 중 고친 내용' })
+  storage.setItem(key, next)
+  storage.setItem(other, next)
+  acknowledgeNote(first, '채점 요청 시점의 내용')
+  assert.equal(storage.getItem(key), next)
+  acknowledgeNote(first, '응답 대기 중 고친 내용')
+  assert.equal(storage.getItem(key), null)
+  assert.equal(storage.getItem(other), next)
+  storage.setItem(key, '복구할 수 없는 형식')
+  acknowledgeNote(first, '')
+  assert.equal(storage.getItem(key), '복구할 수 없는 형식')
 })
