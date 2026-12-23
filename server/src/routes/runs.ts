@@ -6,7 +6,8 @@ import { book, checkDrill } from '../workbook.js'
 import history from './history.js'
 import { actions, left, transition, view, type Action, type Row } from '../runs/state.js'
 import type { Problem } from '../../../shared/types.js'
-import { db, atomic } from '../db.js'
+import { db, atomic, readSnapshot } from '../db.js'
+import { attemptHistory } from '../runs/attempts.js'
 import { ProblemError } from '../errors.js'
 import { sendDiscord, hasDiscord } from '../utils/discord.js'
 import { handle } from '../utils/solvedAc.js'
@@ -150,6 +151,11 @@ router.post('/:id/actions', async (req, res) => {
     )
   res.json({ run: view(updated), serverTime: Date.now() })
 })
+router.get('/:id/attempts', (req, res) => {
+  const page = z.string().regex(/^[1-9]\d{0,6}$/).default('1').transform(Number).parse(req.query.page)
+  res.json(readSnapshot(() => attemptHistory(raw(res.locals.owner, req.params.id), page)))
+})
+
 // Finished, privately owned workbook sessions only. Drills never use the
 // scored transition, reveal the active answer or change a review deadline.
 function completedExercise(owner: string, id: string) {

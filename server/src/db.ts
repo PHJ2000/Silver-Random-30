@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS sessions_v2(
 );
 CREATE UNIQUE INDEX IF NOT EXISTS single_active ON sessions_v2(owner) WHERE ended IS NULL;
 CREATE INDEX IF NOT EXISTS private_recent ON sessions_v2(owner,started DESC);
+CREATE INDEX IF NOT EXISTS problem_history ON sessions_v2(owner,problem,ended DESC,id DESC) WHERE ended IS NOT NULL;
 CREATE INDEX IF NOT EXISTS weekly_board ON sessions_v2(sharing,ended);
 CREATE TABLE IF NOT EXISTS study_inputs(
  day TEXT PRIMARY KEY, content TEXT NOT NULL, expected TEXT NOT NULL

@@ -2,8 +2,13 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { clockCases } from '../../shared/clock-cases.mjs'
 import { normalize, readSettings, parseIds } from '../src/utils/preferences'
-import { day, left, display } from '../src/utils/time'
+import { day, left, display, timeChange } from '../src/utils/time'
 
+test('사용 시간 차이는 표시한 두 시간의 초 단위 반올림과 일치한다', () => {
+  assert.equal(timeChange(1001, 1900), '같음')
+  assert.equal(timeChange(119001, 59000), '01:01 감소')
+  assert.equal(timeChange(0, 1), '00:01 증가')
+})
 test('기본 시각과 초 반올림, 3시간 입력, 시간 초과를 표시한다', () => {
   assert.equal(display(1_800_000), '30:00')
   assert.equal(display(1), '00:01')

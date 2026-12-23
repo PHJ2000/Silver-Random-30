@@ -7,6 +7,7 @@ import { labels, checks, where } from '../utils/problem'
 import { Block, Statement } from './Exercise'
 import { Worklog } from './Worklog'
 import { Drills } from './Drills'
+import { AttemptTimeline } from './AttemptTimeline'
 
 export function RetryButton({ app, run }: { app: Practice; run: Run }) {
   const navigate = useNavigate()
@@ -71,6 +72,7 @@ export function Review({ app, run }: { app: Practice; run: Run }) {
           <p className="statement">{run.explanation}</p>
         </div>
       )}
+      <AttemptTimeline key={run.id} id={run.id} version={run.version} timezone={app.config.timezone} />
       {p.exercise && <Drills key={run.id} id={run.id} />}
       <Worklog app={app} run={run} />
       <div className="row wraprow">

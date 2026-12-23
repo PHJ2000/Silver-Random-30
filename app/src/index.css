@@ -1337,3 +1337,34 @@ td small {
   color: var(--ink);
   margin: 0.45rem 0;
 }
+
+.attempts {
+  padding-top: 1rem;
+}
+.attempts ol {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.attempts li {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--line);
+  font-variant-numeric: tabular-nums;
+}
+.attempts li span {
+  display: block;
+  font-size: 0.875rem;
+  color: var(--dim);
+}
+.attempts > .row b {
+  color: var(--accent);
+}
+@media (max-width: 520px) {
+  .attempts li {
+    grid-template-columns: 1fr;
+    gap: 0.25rem;
+  }
+}

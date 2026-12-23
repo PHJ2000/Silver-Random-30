@@ -42,6 +42,22 @@ export interface Run {
   explanation?: string
   answer?: string
 }
+export interface AttemptHistory {
+  total: number
+  solved: number
+  withoutHint: number
+  page: number
+  pages: number
+  items: {
+    number: number
+    endedAt: number
+    result: RunResult
+    verdict: Verdict
+    usedMs: number
+    hint: boolean
+    bookmark: boolean
+  }[]
+}
 export type Drill = { title: string; input: string }
 export type DrillResult =
   | { status: 'different'; position: number; kind: 'value' | 'missing' | 'extra' }
