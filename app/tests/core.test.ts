@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { clockCases } from '../../shared/clock-cases.mjs'
 import { normalize, readSettings, parseIds } from '../src/utils/preferences'
 import { day, left, display } from '../src/utils/time'
 
@@ -10,6 +11,14 @@ test('기본 시각과 초 반올림, 3시간 입력, 시간 초과를 표시한
   assert.equal(display(10_800_000), '180:00')
   assert.equal(display(-150), '00:00')
 })
+test('브라우저 타이머가 공통 일시정지·만료·상한 경계를 지킨다', () => {
+  for (const clock of clockCases()) {
+    const { now, seconds, deadline, remaining, expected } = clock
+    const actual = left({ durationSec: seconds, deadline, remaining }, now)
+    assert.equal(actual, expected, JSON.stringify(clock))
+  }
+})
+
 test('서버의 만료 시각으로 계산하고 중지 중에는 남은 값을 쓴다', () => {
   const run = { deadline: 10_000, durationSec: 5, remaining: 1031 }
   assert.equal(left(run, 10250), 0)

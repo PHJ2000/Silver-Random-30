@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { clockCases } from '../../shared/clock-cases.mjs'
 import { actions, left, transition, view } from '../dist/runs/state.js'
 import { book, fromBook } from '../dist/workbook.js'
 
@@ -33,6 +34,14 @@ const row = Object.freeze({
 function change(current, action, now = start, verified) {
   return transition(current, actions.parse({ version: current.version, ...action }), now, verified)
 }
+
+test('서버 판정이 공통 일시정지·만료·상한 경계를 지킨다', () => {
+  for (const clock of clockCases()) {
+    const { now, seconds, deadline, remaining, expected } = clock
+    const actual = left({ ...row, duration: seconds, deadline, remaining }, now)
+    assert.equal(actual, expected, JSON.stringify(clock))
+  }
+})
 
 test('문제 파일로 나누어도 기존 음수 ID와 해설, 예제 출력이 바뀌지 않는다', () => {
   const titles = [
