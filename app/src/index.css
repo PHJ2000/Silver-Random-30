@@ -1272,8 +1272,8 @@ td small {
 }
 .plan-tabs button[aria-pressed='true'] {
   color: white;
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--bright);
+  border-color: var(--bright);
 }
 .plan-tabs strong {
   font-variant-numeric: tabular-nums;
@@ -1308,4 +1308,32 @@ td small {
 
 .search.for-plan {
   grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.drills {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 1rem;
+}
+.drills button[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--tint);
+  border-color: var(--accent);
+}
+.drill-miss,
+.drill-solution {
+  padding: 0.85rem;
+  border-radius: 10px;
+}
+.drill-miss {
+  color: var(--bad);
+  background: var(--bad-bg);
+}
+.drill-solution {
+  color: var(--good);
+  background: var(--good-bg);
+}
+.drill-solution pre {
+  color: var(--ink);
+  margin: 0.45rem 0;
 }

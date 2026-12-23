@@ -2,6 +2,7 @@ import { studyDate } from '../daily.js'
 import { Router } from 'express'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
+import { book, checkDrill } from '../workbook.js'
 import history from './history.js'
 import { actions, left, transition, view, type Action, type Row } from '../runs/state.js'
 import type { Problem } from '../../../shared/types.js'
@@ -149,6 +150,32 @@ router.post('/:id/actions', async (req, res) => {
     )
   res.json({ run: view(updated), serverTime: Date.now() })
 })
+// Finished, privately owned workbook sessions only. Drills never use the
+// scored transition, reveal the active answer or change a review deadline.
+function completedExercise(owner: string, id: string) {
+  const row = raw(owner, id)
+  if (row.ended === null) throw new ProblemError('풀이를 마친 뒤 연습할 수 있습니다.', 409)
+  const exercise = book[-row.problem - 1]
+  if (!exercise) throw new ProblemError('내장 연습장 문제만 지원합니다.', 404)
+  return exercise
+}
+
+const drillIndex = z.number().int().nonnegative()
+const drillAction = z.union([
+  z.object({ index: drillIndex, answer: z.string().max(1500).trim().min(1) }).strict(),
+  z.object({ index: drillIndex, reveal: z.literal(true) }).strict(),
+])
+
+router.get('/:id/drills', (req, res) => {
+  const { drills } = completedExercise(res.locals.owner, req.params.id)
+  res.json(drills.map(({ title, input }) => ({ title, input })))
+})
+router.post('/:id/drills', (req, res) => {
+  const exercise = completedExercise(res.locals.owner, req.params.id)
+  const data = drillAction.parse(req.body)
+  res.json(checkDrill(exercise, data.index, 'answer' in data ? data.answer : null))
+})
+
 router.post('/:id/notice', (req, res) => {
   const row = raw(res.locals.owner, req.params.id)
   const remain = left(row, Date.now())

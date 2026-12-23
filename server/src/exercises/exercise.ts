@@ -12,6 +12,7 @@ export interface Exercise {
   output: string
   hint: string
   solution: string
+  drills: readonly { title: string; input: string; why: string }[]
   generate: () => string
   solve: (input: string) => string
 }

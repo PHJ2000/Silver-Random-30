@@ -105,7 +105,14 @@ const edges = [
 ]
 book.forEach((e, i) =>
   test(e.title + ' · 독립 풀이와 대조', () => {
-    for (const input of [e.sample, edges[i], ...array(30).map(() => e.generate())]) {
+    assert.equal(e.drills.length, 3)
+    assert.equal(new Set(e.drills.map((d) => d.input)).size, 3)
+    for (const input of [
+      e.sample,
+      edges[i],
+      ...e.drills.map((d) => d.input),
+      ...array(30).map(() => e.generate()),
+    ]) {
       const ints = (v) => v.split(/\s+/).map(Number)
       const reference = brute[i](ints(input), input.split('\n').slice(1).map(ints), input)
       assert.equal(e.solve(input), String(reference), input)

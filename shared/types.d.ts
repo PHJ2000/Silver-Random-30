@@ -42,6 +42,11 @@ export interface Run {
   explanation?: string
   answer?: string
 }
+export type Drill = { title: string; input: string }
+export type DrillResult =
+  | { status: 'different'; position: number; kind: 'value' | 'missing' | 'extra' }
+  | { status: 'correct' | 'shown'; expected: string; why: string }
+
 export type Session = {
   authorized: boolean
   requiresKey: boolean
