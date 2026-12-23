@@ -1250,3 +1250,62 @@ td small {
     letter-spacing: -0.035em;
   }
 }
+
+.plan-intro,
+.plan-head {
+  background: var(--low);
+  border-radius: 14px;
+  padding: 14px 16px;
+}
+.plan-intro button {
+  white-space: nowrap;
+}
+.plan-tabs {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.plan-tabs button {
+  flex-wrap: wrap;
+  gap: 4px 9px;
+  padding: 8px 4px;
+}
+.plan-tabs button[aria-pressed='true'] {
+  color: white;
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.plan-tabs strong {
+  font-variant-numeric: tabular-nums;
+}
+.plan-line {
+  padding: 0 12px 16px;
+}
+.plan-line div {
+  display: grid;
+  gap: 3px;
+  font-size: 0.9rem;
+}
+.plan-line strong {
+  color: var(--accent);
+}
+.plan-line span {
+  color: var(--dim);
+}
+@media (max-width: 540px) {
+  .plan-tabs button {
+    font-size: 0.8rem;
+    flex-direction: column;
+  }
+  .plan-head,
+  .plan-intro {
+    padding: 10px;
+  }
+  .plan-line {
+    padding: 0 5px 12px;
+  }
+}
+
+.search.for-plan {
+  grid-template-columns: minmax(0, 1fr) auto;
+}

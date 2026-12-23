@@ -137,7 +137,7 @@ export default function HomePage({ app, ms }: { app: Practice; ms: number }) {
           <span>
             누적 점수 <b>{stats.points}</b>
           </span>
-          <Link to="/history">
+          <Link to="/history?scope=marked">
             복습 표시 <b>{stats.marked}</b> <ArrowRightIcon />
           </Link>
         </div>
@@ -147,6 +147,9 @@ export default function HomePage({ app, ms }: { app: Practice; ms: number }) {
           {completed && (
             <div className="card stack">
               <Review key={completed.id} run={completed} app={app} />
+              <Link to="/history?scope=due">
+                내 복습 일정 보기 <ArrowRightIcon />
+              </Link>
               <button className="primary" onClick={dismiss}>
                 다음 연습 준비 <ArrowRightIcon />
               </button>

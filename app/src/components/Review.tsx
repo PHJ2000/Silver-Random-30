@@ -7,15 +7,26 @@ import { labels, checks, where } from '../utils/problem'
 import { Block, Statement } from './Exercise'
 import { Worklog } from './Worklog'
 
-export function Review({ app, run }: { app: Practice; run: Run }) {
+export function RetryButton({ app, run }: { app: Practice; run: Run }) {
   const navigate = useNavigate()
   const p = run.problem
   async function retry() {
+    if (app.state?.draw && !window.confirm('선택한 문제를 복습할 문제로 바꿀까요?')) return
     if (await app.choose(p.exercise ? 'workbook' : 'manual', [p.problemId])) {
       navigate('/')
       window.scrollTo(0, 0)
     }
   }
+  return (
+    <button onClick={retry} disabled={app.busy || !!app.state?.active}>
+      <ArrowPathIcon />
+      다시 풀기
+    </button>
+  )
+}
+
+export function Review({ app, run }: { app: Practice; run: Run }) {
+  const p = run.problem
   return (
     <div className="stack">
       <div className="row apart wraprow">
@@ -61,10 +72,7 @@ export function Review({ app, run }: { app: Practice; run: Run }) {
       )}
       <Worklog app={app} run={run} />
       <div className="row wraprow">
-        <button onClick={retry} disabled={app.busy || !!app.state?.active}>
-          <ArrowPathIcon />
-          다시 풀기
-        </button>
+        <RetryButton app={app} run={run} />
         {run.sharing && (
           <button disabled={app.busy} onClick={() => app.act(run, { type: 'unshare' })}>
             순위에서 내리기

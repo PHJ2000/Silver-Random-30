@@ -77,3 +77,18 @@ export interface PracticeSnapshot {
   stats: { total: number; solved: number; points: number; marked: number }
   serverTime: number
 }
+
+export type StudyStage = 'due' | 'later' | 'mastered'
+export type ReviewCause = 'partial' | 'failed' | 'hint' | 'marked'
+export interface ReviewStep {
+  id: string
+  due: string | null
+  passes: number
+  cause: ReviewCause
+  stage: StudyStage
+}
+export interface ReviewPlan {
+  today: string
+  counts: Record<StudyStage, number>
+  items: ReviewStep[]
+}

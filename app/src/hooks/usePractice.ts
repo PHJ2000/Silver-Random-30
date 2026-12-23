@@ -1,5 +1,14 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
-import type { Draw, PracticeSnapshot, Run, Session, Source, RunResult, Reveal } from 'shared/types'
+import type {
+  Draw,
+  PracticeSnapshot,
+  Run,
+  Session,
+  Source,
+  RunResult,
+  Reveal,
+  ReviewPlan,
+} from 'shared/types'
 import { api, ApiError, message } from '../utils/api'
 import { usePrefs, remember } from '../store/settings'
 import { clearPracticeTab, currentRun, rememberRun } from '../utils/continuity'
@@ -13,7 +22,7 @@ type Action =
   | { type: 'save'; notes: string; bookmark: boolean }
   | { type: 'sync'; notes: string }
   | { type: 'finish'; result: RunResult; notes: string; answer?: string }
-export type History = { runs: Run[]; stats: Stats; filtered: number }
+export type History = { runs: Run[]; stats: Stats; filtered: number; plan?: ReviewPlan }
 type Snapshot = Omit<PracticeSnapshot, 'review' | 'serverTime'> & { anchor: number }
 type Change = { run: Run; serverTime: number }
 const signal = 'solandi:change'

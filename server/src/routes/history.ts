@@ -4,6 +4,7 @@ import type { PracticeSnapshot } from '../../../shared/types.js'
 import { dailyProgress } from '../daily.js'
 import { db, readSnapshot } from '../db.js'
 import { view, type Row } from '../runs/state.js'
+import { historySearch, reviewPage } from '../runs/review.js'
 import { candidate, catalog } from './problems.js'
 
 const router = Router()
@@ -56,10 +57,19 @@ router.get('/', (req, res) => {
   const offset = z.coerce.number().int().min(0).max(1_000_000).default(0).parse(req.query.offset)
   const own = res.locals.owner
   const scope = z
-    .enum(['all', 'marked', 'review', 'solved', 'shared', 'daily'])
+    .enum(['all', 'marked', 'review', 'solved', 'shared', 'daily', 'due', 'later', 'mastered'])
     .default('all')
     .parse(req.query.scope)
   const search = z.string().trim().max(80).default('').parse(req.query.q)
+  if (scope === 'due' || scope === 'later' || scope === 'mastered') {
+    res.json(
+      readSnapshot(() => ({
+        ...reviewPage(own, scope, search, offset, limit),
+        stats: summary(own),
+      })),
+    )
+    return
+  }
   const clauses = ['owner=?', 'ended IS NOT NULL']
   const parameters = [own as string]
   if (scope === 'marked') clauses.push('bookmark=1')
@@ -68,9 +78,7 @@ router.get('/', (req, res) => {
   if (scope === 'daily') clauses.push("json_extract(content,'$.studyDay') IS NOT NULL")
   if (scope === 'shared') clauses.push('sharing=1')
   if (search) {
-    clauses.push(
-      `instr(lower(json_extract(content,'$.titleKo') || ' ' || abs(problem) || ' ' || notes),lower(?))>0`,
-    )
+    clauses.push(historySearch)
     parameters.push(search)
   }
   const where = clauses.join(' AND ')
