@@ -133,7 +133,7 @@ npm run audit
 
 [개발 지침 원본](docs/DEVELOPMENT_GUIDELINES.md)은 1.x 설계 기록입니다. 현재 동작과 설치 방법은 이 문서를 기준으로 합니다.
 
-빌드 후 `npm run stage`를 실행하면 새로운 `release` 폴더에 실행 파일만 준비합니다. 해당 폴더 안에서 `npm ci --prefix server --omit=dev --ignore-scripts`를 한 번 실행한 뒤 `node server/dist/index.js`로 시작할 수 있습니다. 배포 파일을 만들 때는 서버를 실행하기 전의 폴더만 사용하세요. 개인 설정이나 실제 DB가 포함된 작업 디렉터리는 배포하지 마세요. 여러 번 만들 때는 `npm run stage -- release-2`처럼 새 출력 경로를 지정합니다.
+빌드 후 `npm run stage`를 실행하면 새로운 `release` 폴더에 실행 파일만 준비합니다. 시작 안내의 소스 링크는 Git 작업 폴더에서 패키지를 만들 때 현재 커밋을, Git 기록이 없을 때 저장소 첫 화면을 가리킵니다. 해당 폴더 안에서 `npm ci --prefix server --omit=dev --ignore-scripts`를 한 번 실행한 뒤 `node server/dist/index.js`로 시작할 수 있습니다. 배포 파일을 만들 때는 서버를 실행하기 전의 폴더만 사용하세요. 개인 설정이나 실제 DB가 포함된 작업 디렉터리는 배포하지 마세요. 여러 번 만들 때는 `npm run stage -- release-2`처럼 새 출력 경로를 지정합니다.
 
 풀이 상태를 수정할 때는 `server/src/runs/state.ts`와 `server/tests/run-state.test.mjs`를 함께 확인하세요. 현재 시각과 검증 결과를 전달해 타이머와 채점 규칙을 네트워크 없이 재현할 수 있습니다. `routes/runs.ts`에서 소유자와 버전을 대조해 변경을 저장하며 `routes/history.ts`에서 기록 목록과 통계를 같은 시점의 데이터로 조회합니다.
 

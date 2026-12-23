@@ -1,4 +1,5 @@
 import { mkdirSync, cpSync, readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -35,6 +36,20 @@ for (const [folder, meta] of Object.entries(lock.packages)) {
   )
 }
 writeFileSync(path.join(dest, 'APP-LICENSES.txt'), entries.join('\n\n'))
+// Pin the source link when packaging a checkout. A source ZIP can be built
+// without Git and must not inherit an unrelated parent repository's revision.
+function sourceLink() {
+  const repo = 'https://github.com/PHJ2000/Silver-Random-30'
+  if (!existsSync(path.join(root, '.git'))) return repo
+  const git = spawnSync('git', ['rev-parse', '--verify', 'HEAD'], {
+    cwd: root,
+    timeout: 3000,
+    encoding: 'utf8',
+  })
+  const commit = git.stdout?.trim()
+  return git.status === 0 && /^[0-9a-f]{40}$/.test(commit) ? repo + '/tree/' + commit : repo
+}
+
 writeFileSync(
   path.join(dest, '시작하기.txt'),
   [
@@ -51,7 +66,7 @@ writeFileSync(
     '종료는 터미널에서 Ctrl+C입니다. 기록은 data 폴더에 저장됩니다.',
     '압축을 풀어 쓰기 가능한 개인 폴더에서 실행하세요. 설정에서 개인 복구 코드를 보관하세요.',
     'README.md의 설치와 빌드, 개발, Docker 절차는 전체 소스 저장소용입니다.',
-    'https://github.com/PHJ2000/Silver-Random-30/tree/product/phase3-20261214',
+    sourceLink(),
   ].join('\n'),
 )
 console.log('실행 파일 준비 완료 · ' + dest)
